@@ -1,3 +1,4 @@
+import {requests,kept,settlement} from '../sales'
 import {point} from '../location'
 import {accepts,zone} from '../coverage'
 import {env} from 'cloudflare:workers'
@@ -36,7 +37,32 @@ export async function POST(req){
    raw=await get('catalog')
   }
  }
- const products=JSON.parse(raw.data)
+ let products=JSON.parse(raw.data)
+ // Rebuild legacy checkout-based counts once, under the same catalog guard as purchases.
+ if(products.some(p=>!p.deliveredCounts)){
+  const counts=new Map()
+  const rows=await sql("SELECT data FROM records WHERE id LIKE 'purchase:%' AND json_extract(data,'$.status')='Delivered'").all()
+  for(const row of rows.results)for(const i of kept(JSON.parse(row.data)))counts.set(i.id,(counts.get(i.id)||0)+i.qty)
+  for(const p of products){p.sold=counts.get(p.id)||0;p.deliveredCounts=true}
+  await sql("UPDATE records SET data=? WHERE id='catalog' AND data=?",JSON.stringify(products),raw.data).run()
+  raw=await get('catalog')
+  products=JSON.parse(raw.data)
+ }
+ async function saveOrder(row,o){
+  const result=await db.batch([
+   sql("UPDATE records SET data=? WHERE id=? AND data=? AND EXISTS(SELECT 1 FROM records WHERE id='catalog' AND data=?)",JSON.stringify(o),row.id,row.data,raw.data),
+   sql("UPDATE records SET data=? WHERE id='catalog' AND changes()=1",JSON.stringify(products))
+  ])
+  return result[0].meta.changes?send({ok:true,requests:requests(o)}):fail('Order or stock changed. Refresh and retry.')
+ }
+ function adjust(items,stock,sales){
+  for(const i of items){
+   const p=products.find(x=>x.id===i.id),index=sizes.indexOf(i.size)
+   if(!p||index<0)continue
+   p.stock[index]+=stock*i.qty
+   p.sold=Math.max(0,(p.sold||0)+sales*i.qty)
+  }
+ }
  // Check current IDs and all previous tracking links in the same write statement.
  const freeId=`NOT EXISTS(SELECT 1 FROM records AS p WHERE p.id LIKE 'purchase:%'
  AND (upper(json_extract(p.data,'$.id'))=? OR EXISTS(
@@ -58,7 +84,7 @@ export async function POST(req){
  const purchases=async()=> (await sql("SELECT data FROM records WHERE owner=? AND id LIKE 'purchase:%'",uid).all()).results.map(r=>JSON.parse(r.data))
  const invite='CLUB'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(uid))).slice(0,6),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase()
  const club=await read('clubRules',{earn:1,spend:100,bonus:100,discount:100,minimum:500})
- const credit=async()=> (await sql("SELECT COALESCE(SUM(COALESCE(json_extract(data,'$.refBonus'),100)),0) n FROM records WHERE id LIKE 'purchase:%' AND json_extract(data,'$.coupon')=? AND json_extract(data,'$.status')='Delivered'",invite).first()).n
+ const credit=async()=> (await sql("SELECT data FROM records WHERE id LIKE 'purchase:%' AND json_extract(data,'$.coupon')=? AND json_extract(data,'$.status')='Delivered'",invite).all()).results.map(r=>JSON.parse(r.data)).reduce((n,o)=>n+(settlement(o).full?0:o.refBonus??100),0)
  async function voucherFor(code){
  if(!/^[A-Z0-9_-]{3,24}$/.test(code))return null
  if(code==='WELCOME50'||/^CLUB[A-F0-9]{12}$/.test(code)){
@@ -105,7 +131,7 @@ export async function POST(req){
  return send({ok:true})
  }
 
- const balance=os=>os.reduce((n,o)=>n+(o.status==='Delivered'?(o.earned??Math.floor(o.total/100)):0)-(o.points||0),0)
+ const balance=os=>os.reduce((n,o)=>n+(o.status==='Delivered'?settlement(o).earned:0)+settlement(o).restore-(o.points||0),0)
  const views=await read('recent:'+uid,[])
  const layout=await read('homeLayout',{rows:homeRows,rates:defaultRates})
  // Keep saved ordering and titles while retiring old sections.
@@ -143,21 +169,38 @@ export async function POST(req){
   await save('watch:'+uid,{...await read('watch:'+uid),[b.id+'-'+b.size]:true}).run()
   return send({ok:true})
  }
- if(action==='request'||action==='decision'){
+ if(['request','decision','receive'].includes(action)){
   if(!String(b.key).startsWith('purchase:'))return fail('Invalid order')
   const row=await get(b.key)
   if(!row||(!admin&&row.owner!==uid))return fail('Order unavailable')
   const o=JSON.parse(row.data)
+  const line=b.line,item=o.items[line]
+  if(!Number.isInteger(line)||!item||o.status!=='Delivered')return fail('Select a delivered item')
+  o.requests=requests(o)
+  delete o.request
+  const r=o.requests.find(x=>x.line===line)
   if(action==='request'){
-   if(row.owner!==uid||o.status!=='Delivered'||o.request||!o.items[b.line]||!Number.isInteger(b.line)||!['Refund',...sizes].includes(b.choice)||o.items[b.line].size===b.choice)return fail('Choose a different size or refund')
-   o.request={line:b.line,choice:b.choice,reason:String(b.reason).slice(0,300),state:'Pending'}
+   const reason=String(b.reason||'').trim().slice(0,300)
+   if(row.owner!==uid||r||!reason||!['Refund',...sizes].includes(b.choice)||item.size===b.choice)return fail('Check the item, size and reason')
+   o.requests.push({line,choice:b.choice,reason,state:'Pending',at:now})
+  }else if(action==='decision'){
+   if(!admin||r?.state!=='Pending'||!['Approved','Declined'].includes(b.state))return fail('Request unavailable')
+   if(b.state==='Approved'){
+    if(r.choice==='Refund')adjust([item],0,-1)
+    else{
+     const replacement=products.find(p=>p.id===item.id),index=sizes.indexOf(r.choice)
+     if(!replacement||index<0||replacement.stock[index]<item.qty)return fail('Replacement size unavailable')
+     replacement.stock[index]-=item.qty
+    }
+   }
+   r.state=b.state
+   r.decided=now
   }else{
-   if(!admin||o.request?.state!=='Pending'||!['Approved','Declined'].includes(b.state))return fail('Request unavailable')
-   o.request.state=b.state
+   if(!admin||r?.state!=='Approved'||r.received)return fail('Return unavailable')
+   adjust([item],1,0)
+   r.received=now
   }
-  const result=await sql('UPDATE records SET data=? WHERE id=? AND data=?',JSON.stringify(o),b.key,row.data).run()
-  if(!result.meta.changes)return fail('Refresh orders and try again')
-  return send({ok:true})
+  return saveOrder(row,o)
  }
  if(action==='prefs'&&admin){
   const handle=String(b.handle||'').trim().replace(/^@/,'')
@@ -190,12 +233,12 @@ export async function POST(req){
  if(!p||i<0||seen.has(id+size)||!Number.isInteger(qty)||qty<1||qty>100)return fail('Check your bag')
  if(action==='buy'&&(qty>p.stock[i]||p.hidden))return fail(p.name+' is unavailable in this quantity. Update your bag.')
  seen.add(id+size);items.push({img:p.img,name:p.name,id,size,qty,price:p.price})
- if(action==='buy'){p.stock[i]-=qty;p.sold=(p.sold||0)+qty}
+ if(action==='buy'){p.stock[i]-=qty}
  }
  const fresh=old&&now-old.ts>=1800000
  const area=[req.cf?.city,req.cf?.region,req.cf?.country].filter(Boolean).join(', ')
  const identity={area:area||(!fresh&&prev.area)||'',email:user.email,name:user.displayName,entered:fresh||!old?now:prev.entered||null}
- const data={viewed:!!(b.product||(!fresh&&prev.viewed)),checkout:!!(b.page==="Checkout"||(!fresh&&prev.checkout)),...identity,items,cart:b.cart,page:String(b.page).slice(0,80),added:!!(prev.added||items.length),returned:!!(items.length&&(prev.returned||abandoned)),...bill(items,layout.rates)}
+ const data={viewed:!!(b.product||(!fresh&&prev.viewed)),checkout:!!(b.page==="Checkout"||(!fresh&&prev.checkout)),...identity,items,cart:b.cart,page:String(b.page).slice(0,80),added:!!((!fresh&&prev.added)||items.length),returned:!!(items.length&&((!fresh&&prev.returned)||(abandoned&&items.some(i=>prev.items.some(j=>i.id===j.id&&i.size===j.size))))),...bill(items,layout.rates)}
  if(action==='visit'){
  if(fresh)await db.batch([sql("INSERT OR IGNORE INTO records SELECT ?,owner,data,ts FROM records WHERE id=? AND ts=?",'past:'+session+':'+old.ts,key,old.ts),save(key,data)])
  else await save(key,data).run()
@@ -314,8 +357,8 @@ export async function POST(req){
   if(!['Shipped','Out for delivery'].includes(order.status)||!next[order.issue||'Normal']?.includes(b.issue))return fail('Check the delivery stage')
   order.issue=b.issue
   order.issueLog=[...(order.issueLog||[]),{at:now,issue:b.issue}]
-  const res=await sql('UPDATE records SET data=? WHERE id=? AND data=?',JSON.stringify(order),b.key,row.data).run()
-  return res.meta.changes?send({ok:true}):fail('Order changed. Refresh first.')
+  if(b.issue==='Returned to sender')adjust(order.items,1,0)
+  return saveOrder(row,order)
  }
  if(action==='status'&&statuses.includes(b.status)&&typeof b.key==='string'&&b.key.startsWith('purchase:')){
   const row=await get(b.key)
@@ -351,15 +394,15 @@ export async function POST(req){
   if(order.status===b.status&&!place&&!tracking&&!b.days&&!b.coordinates&&!b.dispatch)return send({ok:true})
   if(!step&&place)return fail('Add a location once packed')
   order.events=order.status===b.status&&!place?events:[...events,{status:b.status,at:now,...(place?{place}:{})}]
+  if(step===5&&order.status!=='Delivered')adjust(order.items,0,1)
   order.status=b.status
-  const res=await sql('UPDATE records SET data=? WHERE id=? AND data=?',JSON.stringify(order),b.key,row.data).run()
-  return res.meta.changes?send({ok:true}):fail('Another update was saved. Refresh and retry.')
+  return saveOrder(row,order)
  }
  if(action==='edit'){
  const p=b.product,i=products.findIndex(x=>x.id===p.id)
  if(p.images&&(!Array.isArray(p.images)||p.images.length>8||p.images.some(x=>typeof x!=='string'||! /^(https:\/\/|\/(?!\/))/.test(x))))return fail('Check gallery links')
  if(!p.name?.trim()||!cats.includes(p.cat)||!Number.isInteger(p.price)||p.price<=0||!/^([/]|https:\/\/)/.test(p.img)||p.stock.length!==5||!p.stock.every(n=>Number.isInteger(n)&&n>=0))return fail('Check price, photo and stock')
- if(i<0)products.unshift({...p,id:now});else {if(JSON.stringify(products[i])!==JSON.stringify(b.original))return fail('Stock changed. Reopen the product.');products[i]=p}
+ if(i<0)products.unshift({...p,id:now,sold:0,deliveredCounts:true});else {if(JSON.stringify(products[i])!==JSON.stringify(b.original))return fail('Stock changed. Reopen the product.');products[i]={...p,sold:products[i].sold,deliveredCounts:true}}
  const res=await sql("UPDATE records SET data=? WHERE id='catalog' AND data=?",JSON.stringify(products),raw.data).run()
  return res.meta.changes?send({products}):fail('Reload and retry')
  }

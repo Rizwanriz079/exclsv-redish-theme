@@ -1118,3 +1118,9 @@ footer.edition:before{bottom:0;letter-spacing:-.065em;font-size:22vw}
 }
 @media(width<36em){.adminLinks b{width:100%}}
 .productGallery img.feature{object-fit:contain;object-position:center}
+.returnItem{padding-block:1rem;border-top:1px solid #efdddf}
+.returnItem form{display:grid;gap:.65rem;margin-top:.6rem}
+.returnItem .choiceSet{display:flex;flex-wrap:wrap;gap:.35rem}
+.returnItem .choiceSet button{background:#fbf0f0;border-radius:.55rem;padding:.65rem;font-size:.86rem}
+.returnItem .choiceSet button[aria-pressed=true]{background:#bc1234;color:white}
+.returnItem input{min-width:0;width:100%;margin:0}

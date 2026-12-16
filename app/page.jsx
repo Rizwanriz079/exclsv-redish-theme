@@ -5,7 +5,7 @@ import {accepts,zone} from './coverage'
 import celebration from './celebrate'
 import {Children,useRef,useState as state,useEffect as effect} from 'react'
 import {FileText,Pencil,RotateCcw,MessageCircle,ChevronRight,Search,UserRound,Heart,ShoppingBag,MapPin,Truck,Clock,Menu,X,SlidersHorizontal,Plus,Minus,Check,Trash2,Pause,Play} from 'lucide-react'
-import {report,periods,amount,delivered} from './sales'
+import {net,kept,closed,requests,settlement,report,periods,amount,delivered} from './sales'
 import {budgets,matches} from './filters'
 import {homeRows,defaultRates,offerTotal,cats,sizes,regions,initial,bill,statuses} from './store'
 const money=n=>'₹'+n.toLocaleString('en-IN'),sum=p=>p.stock.reduce((a,b)=>a+b,0),when=t=>new Date(t).toLocaleString('en-IN')
@@ -71,7 +71,7 @@ function Journey({order:o,origin}){
  <span>{s}</span>{i>stage&&<small>Pending</small>}{event&&<time dateTime={new Date(event.at).toISOString()}>{stamp(event.at)}</time>}
  </li>
  })}</ol>
- {stage>=0&&<div className="mapPanel">
+ {stage>=0&&!closed(o)&&<div className="mapPanel">
  <div className="mapToolbar"><b><MapPin size={18}/>{useHub?'Checkpoint':'Delivery to '+o.address.name}</b>
  {last&&stage<5&&<button className="under" onClick={()=>showDestination(!destination)}>{useHub?'Show delivery area':'Show checkpoint'}</button>}</div>
  {useHub&&<p>{label}</p>}
@@ -130,7 +130,7 @@ function RewardsAdmin({dash,refresh,fail}){
  const names=new Map(dash.people.map(p=>[p.person,p.email||p.name]))
  const name=id=>names.get(id)||('Member '+(id||'').slice(-6))
  const referrals=[...dash.pendingRefs,...dash.orders.filter(o=>o.coupon?.startsWith('CLUB'))]
- const delivered=referrals.filter(o=>o.status==='Delivered')
+ const delivered=referrals.filter(o=>o.status==='Delivered'&&!settlement(o).full)
  async function save(e){
  e.preventDefault()
  const rules=Object.fromEntries(Array.from(new FormData(e.currentTarget),([k,v])=>[k,+v]))
@@ -143,7 +143,7 @@ function RewardsAdmin({dash,refresh,fail}){
  <h2>Referrals</h2><p>{dash.pendingRefs.length} awaiting first order · {delivered.length} delivered · {delivered.reduce((n,o)=>n+(o.refBonus??100),0)} referral points earned</p>
  {referrals.length===0&&<p>No referral links claimed or codes used yet.</p>}
  {referrals.map(o=><article className="box ruleGrid" key={o.key||o.person}><div>Invited by<b>{name(dash.inviters[o.coupon])}</b>{o.coupon}</div><div>Friend<b>{name(o.person)}</b>{stamp(o.date)}</div><div>{o.id||'Invitation'}<b>{o.status}</b>{o.status==='Delivered'?(o.refBonus??100)+' points credited':'No credit yet'}</div></article>)}
- <h2>Order points</h2>{dash.orders.map(o=><article className="box ruleGrid" key={o.key}><b>{o.id} · {name(o.person)}</b><span>{o.earned??Math.floor(o.total/100)} points {o.status==='Delivered'?'earned':'pending'}</span><span>{o.points||0} redeemed</span></article>)}</section>
+ <h2>Order points</h2>{dash.orders.map(o=><article className="box ruleGrid" key={o.key}><b>{o.id} · {name(o.person)}</b><span>{settlement(o).earned} points {o.status==='Delivered'?'earned':'pending'}</span><span>{o.points||0} redeemed</span></article>)}</section>
 }
 
 function Account({me,Me,orders,saved,fail}){
@@ -180,7 +180,7 @@ function Reading({page}){
 }
 
 function excelOrders(orders){
- const rows=[['Order','Placed IST','Status','Amount INR','City','State','Coupon','Discount INR','Delivery issue'],...orders.map(o=>[o.id,stamp(o.date),o.status,o.total,o.address.city,o.address.state,o.coupon||'',o.saving||0,o.issue||''])]
+ const rows=[['Order','Placed IST','Status','Amount INR','City','State','Coupon','Discount INR','Delivery issue'],...orders.map(o=>[o.id,stamp(o.date),o.issue&&o.issue!=='Normal'?o.issue:o.status,net(o),o.address.city,o.address.state,o.coupon||'',o.saving||0,o.issue||''])]
  const xml='<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Orders"><Table>'+rows.map(row=>'<Row>'+row.map(v=>'<Cell><Data ss:Type="'+(typeof v==='number'?'Number':'String')+'">'+String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet></Workbook>'
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.ms-excel'}));link.download='EXCLSV-orders.xml';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
@@ -194,7 +194,7 @@ function Insights({os,products,messages,now}){
  const days=Array.from({length:7},(_,i)=>{const t=now-(6-i)*86400000;return {...report(os,t+(i===6?0:86400000-1-((t+19800000)%86400000)))[0],label:new Date(t).toLocaleDateString('en-IN',{weekday:'short',timeZone:'Asia/Kolkata'})}})
  const max=Math.max(1,...days.map(d=>d.total))
  const units=new Map()
- for(const o of os)if(o.status==='Delivered')for(const item of o.items)units.set(item.name,(units.get(item.name)||0)+item.qty)
+ for(const o of os)if(o.status==='Delivered')for(const item of kept(o))units.set(item.name,(units.get(item.name)||0)+item.qty)
  const top=[...units].sort((a,b)=>b[1]-a[1]).slice(0,4)
  return <><div className="tasks">{[['Awaiting approval',os.filter(o=>o.status==='Order placed').length,'Orders'],['Ready to pack',os.filter(o=>o.status==='Confirmed').length,'Orders'],['Low stock sizes',products.filter(p=>!p.hidden).flatMap(p=>p.stock).filter(n=>n<=2).length,'Inventory'],['Unanswered',messages.filter(m=>!m.reply).length,'Inbox']].map(([label,n,to])=><Btn key={label} to={'Admin/'+to}><span>{label}</span><b>{n}</b><ChevronRight size={17}/></Btn>)}</div>
  <div className="insights"><section><h3>Last 7 days</h3><p>{money(days.reduce((s,d)=>s+d.total,0))} delivered</p><div className="bars">{days.map(d=><div key={d.label} title={money(d.total)}><small>{d.total?new Intl.NumberFormat('en-IN',{notation:'compact'}).format(d.total):'0'}</small><i style={{height:Math.max(3,100*d.total/max)}}/><small>{d.label}</small></div>)}</div></section>
@@ -334,12 +334,24 @@ function OrderDownload({o}){
  {message&&<small role="status">{message}</small>}
  {message&&<form method="post" target="_blank" action="/receipt" encType="multipart/form-data"><input type="hidden" name="filename" value={doc.file.name}/>{doc.images.map((src,i)=><input type="hidden" key={i} name="page" value={src.split(',')[1]}/>)}<button type="submit">Alternate download</button></form>}</div></div>}</dialog></>
 }
+function matchesOrder(o,filter){
+ if(filter==='All')return true
+ if(filter==='Returns')return closed(o)||o.issue==='Returning to sender'||requests(o).length>0
+ if(filter==='Delivered')return o.status==='Delivered'
+ return o.status!=='Delivered'&&!closed(o)&&o.issue!=='Returning to sender'
+}
 function Service({o,manage,refresh,fail,track}){
- const [req,R]=state(null),r=o.request||req
- async function act(e,state){
- e?.preventDefault()
- const values=e?Object.fromEntries(new FormData(e.target)):{}
- try{await api(state?'decision':'request',{key:o.key,...values,line:+values.line,state});R({...values,state:state||'Pending'});if(manage)refresh()}catch(err){fail(err)}
+ const [recent,setRecent]=state(null),[busy,setBusy]=state(false)
+ effect(()=>setRecent(null),[JSON.stringify(requests(o))])
+ const list=manage?requests(o):recent||requests(o)
+ async function act(action,line,values={}){
+  if(busy)return
+  setBusy(true)
+  try{
+   const response=await api(action,{key:o.key,line,...values})
+   if(manage)await refresh()
+   else setRecent(response.requests)
+  }catch(err){fail(err)}finally{setBusy(false)}
  }
  return <div className="extras">
  {manage&&<><button className="under" onClick={e=>{const el=e.target.nextElementSibling;el.classList.add('paper');window.print();el.classList.remove('paper')}}>Print address label</button><div className="shippingLabel"><h2>EXCLSV · {o.id}</h2><h3>{o.address.name}</h3><p>{o.address.street}<br/>{o.address.city}, {o.address.state} · {o.address.pin}<br/>India · {o.address.phone}</p>{o.tracking}</div></>}
@@ -349,19 +361,34 @@ function Service({o,manage,refresh,fail,track}){
  {manage&&['Shipped','Out for delivery'].includes(o.status)&&<div>{({'Normal':['Attempt failed'],'Attempt failed':['Retry scheduled','Returning to sender'],'Retry scheduled':['Attempt failed','Normal'],'Returning to sender':['Returned to sender']}[o.issue||'Normal']||[]).map(issue=><button className="under" key={issue} onClick={()=>{if(confirm('Update delivery to '+issue+'?'))api('exception',{key:o.key,issue}).then(refresh).catch(fail)}}>{issue==='Normal'?'Resume delivery':issue}</button>)}</div>}
  {o.gift&&<p>Gift wrap · {o.gift}</p>}
 
- {r?<p>{o.items[r.line]?.name} · {r.choice==='Refund'?'Refund':'Exchange for '+r.choice} · {r.state} · {r.reason} {manage&&r.state==='Pending'&&['Approved','Declined'].map(s=><button className="primary" key={s} onClick={()=>act(null,s)}>{s==='Approved'?'Approve':'Decline'}</button>)}</p>:!manage&&o.status==='Delivered'&&<details><summary>Exchange or refund</summary><form onSubmit={act}><select name="line">{o.items.map((i,n)=><option value={n} key={n}>{i.name} · {i.size}</option>)}</select><select name="choice"><option>Refund</option>{sizes.map(s=><option key={s} value={s}>Exchange for {s}</option>)}</select><input name="reason" placeholder="Reason" required/><button className="primary">Send request</button></form></details>}</div>
+ {o.status==='Delivered'&&o.items.map((item,line)=>{
+  const r=list.find(x=>x.line===line)
+  if(manage&&!r)return null
+  return <section className="returnItem" key={line}>
+   <b>{item.name} · {item.size} × {item.qty}</b>
+   {r?<><p>{r.choice==='Refund'?'Refund':'Exchange for '+r.choice} · {r.state} · {r.reason}</p>
+    {manage&&r.state==='Pending'&&<div className="tabs">{['Approved','Declined'].map(state=><button disabled={busy} key={state} onClick={()=>act('decision',line,{state})}>{state==='Approved'?'Approve':'Decline'}</button>)}</div>}
+    {r.received?<small>Received · {stamp(r.received)}</small>:manage&&r.state==='Approved'&&<button disabled={busy} className="under" onClick={()=>{if(confirm('Confirm that all units on this line are back and fit for resale?'))act('receive',line)}}>Receive & restock</button>}
+   </>:<form onSubmit={e=>{e.preventDefault();act('request',line,Object.fromEntries(new FormData(e.currentTarget)))}}>
+    <Choices name="choice"><option>Refund</option>{sizes.filter(k=>k!==item.size).map(k=><option key={k} value={k}>Exchange · {k}</option>)}</Choices>
+    <input name="reason" aria-label="Return reason" placeholder="Reason for return" required maxLength={300}/>
+    <button className="under" disabled={busy}>Request return</button>
+   </form>}
+  </section>
+ })}
+ </div>
 }
 function Geography({orders}){
  const [area,A]=state('')
  const states=[...new Set(orders.map(o=>o.address.state))]
  const selected=orders.filter(o=>!area||o.address.state===area)
  return <section className="box extras"><h3>Sales across India</h3><Choices value={area} onChange={e=>A(e.target.value)} aria-label="Sales region"><option value="">All India</option>{states.map(s=><option key={s}>{s}</option>)}</Choices>
- <p>{selected.length} deliveries · {money(selected.reduce((n,o)=>o.total+n,0))}</p>
+ <p>{selected.length} deliveries · {money(selected.reduce((n,o)=>net(o)+n,0))}</p>
  <iframe title="Sales region" width="100%" height="285" loading="lazy" referrerPolicy="no-referrer" src={'https://maps.google.com/maps?q='+encodeURIComponent(area?area+', India':'India')+'&region=IN&gl=IN&z='+(area?6:4)+'&output=embed'}/></section>
 }
 function Business({dash,history,products,refresh,fail,tab}){
  const {orders,expenses,prefs}=dash
- const done=orders.filter(o=>o.status==='Delivered'),sales=done.reduce((n,o)=>n+o.total,0),cost=expenses.reduce((n,e)=>n+e.amount,0)
+ const done=orders.filter(o=>o.status==='Delivered'),sales=amount(done),cost=expenses.reduce((n,e)=>n+e.amount,0)
  async function submit(e){
  e.preventDefault()
  const f=e.target,v=Object.fromEntries(new FormData(f))
@@ -382,14 +409,14 @@ function Business({dash,history,products,refresh,fail,tab}){
  <input name="headline" placeholder="Campaign message" defaultValue={prefs.headline}/><label>Countdown target · India time<input name="drop" type="datetime-local" defaultValue={prefs.drop?new Date(prefs.drop+19800000).toISOString().slice(0,16):''}/></label>
  {slides.map(([title],i)=><div key={i}><label>{title} · 1942 × 809<input type="file" name={'image'+i} accept="image/jpeg,image/webp,image/png"/></label>{prefs.banners?.[i]&&<label><input type="checkbox" name={'reset'+i}/> Restore original</label>}</div>)}
  <label>Instagram handle<input name="handle" defaultValue={prefs.handle}/></label><h3>Delivery & support</h3><label>Store dispatch address or coordinates<input name="origin" defaultValue={prefs.origin} maxLength={200} placeholder="Store address, city, Kerala, PIN"/></label><small>Shown to customers as the route starting point.</small><fieldset className="zoneOptions"><legend>Delivery area</legend>{[['kerala','Kerala · listed PIN codes'],['custom','Custom PIN codes or prefixes']].map(([v,t])=><label key={v}><input type="radio" name="zone" value={v} defaultChecked={zone(prefs)===v}/>{t}</label>)}<label>Custom coverage only<input name="pins" placeholder="676307, 673, 682" defaultValue={prefs.pins}/></label><small>Custom coverage replaces the Kerala list. Separate entries with commas.</small></fieldset><label>Estimated days after confirmation<input type="number" name="days" min="1" max="90" required defaultValue={prefs.days||5}/></label><label>WhatsApp with country code, digits only<input name="phone" defaultValue={prefs.phone}/></label><button className="primary">Save changes</button></form>
- if(tab==='Profit')return <section className="box extras"><h3>Delivered sales · {money(sales)}</h3><p>Logged costs · {money(cost)}</p><h2>Estimated profit · {money(sales-cost)}</h2><p>All time · Enter all costs and refunds for an accurate estimate.</p><form onSubmit={submit}><Choices name="category">{['Stock','Shipping','Packaging','Advertising','Refund','Other'].map(k=><option key={k}>{k}</option>)}</Choices><input name="label" placeholder="Description" required/><input name="amount" placeholder="Amount ₹" type="number" min="0.01" step=".01" required/><button className="primary">Record expense</button></form>{expenses.map(x=><p key={x.key}>{stamp(x.ts)} · {x.category} · {x.label} · {money(x.amount)}</p>)}</section>
+ if(tab==='Profit')return <section className="box extras"><h3>Delivered sales · {money(sales)}</h3><p>Logged costs · {money(cost)}</p><h2>Estimated profit · {money(sales-cost)}</h2><p>All time · Approved refunds already reduce revenue. Log only additional costs.</p><form onSubmit={submit}><Choices name="category">{['Stock','Shipping','Packaging','Advertising','Refund','Other'].map(k=><option key={k}>{k}</option>)}</Choices><input name="label" placeholder="Description" required/><input name="amount" placeholder="Amount ₹" type="number" min="0.01" step=".01" required/><button className="primary">Record expense</button></form>{expenses.map(x=><p key={x.key}>{stamp(x.ts)} · {x.category} · {x.label} · {money(x.amount)}</p>)}</section>
  const bars=(title,rows)=> <section className="box extras"><h3>{title}</h3>{rows.length?rows.map(([k,n])=><div key={k}>{k} · {n}<progress max={Math.max(1,...rows.map(r=>r[1]))} value={n}/></div>):'No data yet'}</section>
  const uniq=a=>new Set(a.map(x=>x.person)).size
  const counts=a=>Object.entries(a.reduce((m,k)=>{m[k]=(m[k]||0)+1;return m},Object.create(null))).sort((a,b)=>b[1]-a[1])
  return <><button className="under" onClick={()=>window.print()}>Print / PDF</button>{bars('Shopping stages · unique accounts, all time',[['Visitors',uniq(history)],['Viewed products',uniq(history.filter(h=>h.viewed))],['Added to bag',uniq(history.filter(h=>h.added))],['Checkout',uniq(history.filter(h=>h.checkout))],['Ordered',uniq(orders)]])}
  <Geography orders={done}/>{bars('Orders by state',counts(orders.map(o=>o.address.state)))}{bars('Orders by city',counts(orders.map(o=>o.address.city)))}
  {bars('Product views · distinct accounts',products.map(p=>[p.name,dash.viewCounts[p.id]||0]).sort((a,b)=>b[1]-a[1]))}
- {bars('Returns by product',counts(orders.filter(o=>o.request).map(o=>o.items[o.request.line].name)))}
+ {bars('Returns by product',counts(orders.flatMap(o=>requests(o).map(r=>o.items[r.line].name))))}
  {bars('Units remaining · 3 or fewer',products.flatMap(p=>p.stock.flatMap((n,i)=>n<=3?[[p.name+' · '+sizes[i],n]]:[])))}
  <section className="box"><h3>Customer segments</h3>{dash.people.map(p=>{const os=done.filter(o=>o.person===p.person);return <p key={p.person}>{p.name||p.email} · {!os.length?'Prospect':dash.now-os[0].date>90*86400000?'Inactive':os.length>=5?'VIP':os.length>1?'Returning':'New'}</p>})}</section></>
 }
@@ -524,7 +551,7 @@ function HomeFeed({me,live,grid,cart,C,O,fail,rates}){
  let body,link,heading=true
  switch(key){
  case 'fresh':link='New In';body=grid(live.filter(sum).sort((a,b)=>b.id-a.id).slice(0,4));break
- case 'best':link='Best Sellers';body=grid(live.filter(sum).reverse().sort((a,b)=>(b.sold||0)-(a.sold||0)).slice(0,4));break
+ case 'best':if(!live.some(p=>sum(p)&&p.sold>0)){title='Featured tees';link='Shop';body=grid(live.filter(sum).slice(0,4));break}link='Best Sellers';body=grid(live.filter(p=>sum(p)&&p.sold>0).reverse().sort((a,b)=>(b.sold||0)-(a.sold||0)).slice(0,4));break
  case 'combo':heading=false;body=<Combo {...{title,live,cart,C,O,fail,rates}}/>;break
  case 'vibes':heading=false;body=<Vibes title={title}/>;break
  case 'reviews':if(!reviews.length)return null;body=<div className="reviewRail">{reviews.map((r,i)=><article key={i}><strong>{'★'.repeat(r.rating)}</strong><p>{r.text}</p>{r.photo&&<img src={r.photo} alt="Customer review"/>}<Btn className="under" to={'shirt/'+r.product}>{find(r.product).name} ↗</Btn></article>)}</div>;break
@@ -578,7 +605,7 @@ function Coupons({offers,orders,refresh,fail}){
 function Parcel({o}){
  const [copied,Copy]=state(false)
  if(!o.eta&&!o.tracking)return null
- return <div className="parcel">{o.eta&&o.status!=='Delivered'&&<p><b>Estimated delivery · {new Date(o.eta).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'long'})}</b><br/>{o.days} calendar days from confirmation</p>}
+ return <div className="parcel">{o.eta&&!closed(o)&&o.status!=='Delivered'&&<p><b>Estimated delivery · {new Date(o.eta).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'long'})}</b><br/>{o.days} calendar days from confirmation</p>}
  {o.tracking&&<><b>India Post · {o.tracking}</b><div className="tabs"><button onClick={async()=>{try{await navigator.clipboard.writeText(o.tracking);Copy(true)}catch{window.prompt('Copy tracking ID',o.tracking)}}}>{copied?'Copied':'Copy ID'}</button><a href="https://www.indiapost.gov.in/" target="_blank" rel="noopener noreferrer">Track on India Post</a></div><small>Paste the ID into Track and Trace for postal scans. </small></>}</div>
 }
 function Activity({rows,now,title,os}){
@@ -716,7 +743,7 @@ function SalesPanel({orders,now,overview,renderOrder,route}){
  <button className="salesAmount" onClick={()=>choose(i,'sales')}>{money(r.total)}</button>
  <div className="row"><button onClick={()=>choose(i,'sales')}>{r.sales.length} delivered</button><button onClick={()=>choose(i,'placed')}>{r.placed.length} placed</button></div>
  </section>)}</div>
- <p>Sales include delivery fees and discounts. Payment collection is not verified. Weeks start Monday, India time.</p>
+ <p>Sales include shipping and deduct approved refunds on the original delivery date. Payment collection is not verified. Weeks start Monday, India time.</p>
  <h3>Current order status · {orders.length} orders</h3>{counts(orders)}
  </>:<>
  <div className="tabs">{periods.map((x,i)=><button key={x} className={period===i?'selected':''} onClick={()=>choose(i,basis)}>{x}</button>)}</div>
@@ -724,8 +751,8 @@ function SalesPanel({orders,now,overview,renderOrder,route}){
  <Choices aria-label="Order status" value={stage} disabled={basis==='sales'} onChange={e=>Stage(e.target.value)}><option value="All">{basis==='sales'?'Delivered':'All statuses'}</option>{statuses.map(s=><option key={s}>{s}</option>)}</Choices>
  <input type="search" aria-label="Search orders" placeholder="Order ID, customer, city or item" value={search} onChange={e=>SearchText(e.target.value)}/></div>
 
- <div className="row summaryLine"><b>{found.length} orders · {money(amount(found))} {basis==='sales'?'delivered':'order value'}</b><button className="under" disabled={!found.length} onClick={()=>downloadReport([['Order','Placed IST','Status','Value INR','Units'],...found.map(o=>[o.id,stamp(o.date),o.status,o.total,o.items.reduce((n,i)=>n+i.qty,0)])])}>Export CSV</button><button className="under" disabled={!found.length} onClick={()=>excelOrders(found)}>Excel XML</button><button className="under" onClick={()=>choose(3,'placed')}>Reset</button></div>
- {found.length?found.map(o=><RecordView className="saleRow" key={o.id} title={<><span><b>{o.id}</b> · {o.address.name}<small>{stamp(basis==='sales'?(delivered(o)||o.date):o.date)}</small></span><strong>{o.status}</strong><b>{money(o.total)}</b></>}>{renderOrder(o,true)}</RecordView>):<p>No orders match this view.</p>}</>}
+ <div className="row summaryLine"><b>{found.length} orders · {money(amount(found))} {basis==='sales'?'delivered':'order value'}</b><button className="under" disabled={!found.length} onClick={()=>downloadReport([['Order','Placed IST','Status','Value INR','Units'],...found.map(o=>[o.id,stamp(o.date),o.issue||o.status,net(o),o.items.reduce((n,i)=>n+i.qty,0)])])}>Export CSV</button><button className="under" disabled={!found.length} onClick={()=>excelOrders(found)}>Excel XML</button><button className="under" onClick={()=>choose(3,'placed')}>Reset</button></div>
+ {found.length?found.map(o=><RecordView className="saleRow" key={o.id} title={<><span><b>{o.id}</b> · {o.address.name}<small>{stamp(basis==='sales'?(delivered(o)||o.date):o.date)}</small></span><strong>{o.issue&&o.issue!=='Normal'?o.issue:o.status}</strong><b>{money(net(o))}</b></>}>{renderOrder(o,true)}</RecordView>):<p>No orders match this view.</p>}</>}
  </section>
 }
 
@@ -788,7 +815,7 @@ export default function Store({startAdmin=false}={}){
  const [usePoints,Use]=state(false)
  const rates=me?.layout?.rates||defaultRates
  const items=cart.map(c=>({...products.find(p=>p.id===c.id),...c})),total=offerTotal(items,coupon,rates)
- const points=usePoints?Math.min(me?.points||0,total.total):0
+ const points=usePoints?Math.max(0,Math.min(me?.points||0,total.total)):0
  total.total-=points
  const [notice,Notice]=state(null)
  effect(()=>{if(!notice)return;const timer=setTimeout(()=>Notice(null),notice.removed?5500:2400);return ()=>clearTimeout(timer)},[notice])
@@ -806,6 +833,7 @@ export default function Store({startAdmin=false}={}){
  const terms=query.trim().toLowerCase().split(/\s+/)
  let live=products.filter(p=>!p.hidden),list=live.filter(p=>(!cats.includes(page)||p.cat===page)&&(page!=='Wishlist'||saved.includes(p.id))&&matches(p,selected,price,stock)&&terms.every(term=>(p.name+' '+(p.color||'')+' '+p.cat+' tee tees t-shirt tshirt').toLowerCase().includes(term)))
  if(page==='New In'||sort==='Newest')list.sort((a,b)=>b.id-a.id)
+ if(page==='Best Sellers')list=list.filter(p=>p.sold>0)
  if((page==='Best Sellers'&&sort==='Featured')||sort==='Most popular')list.sort((a,b)=>(b.sold||0)-(a.sold||0))
  if(sort.includes('Price'))list.sort((a,b)=>(a.price-b.price)*(sort.endsWith('high')?1:-1))
  effect(()=>{
@@ -879,6 +907,8 @@ export default function Store({startAdmin=false}={}){
  <dl className="orderCosts">
  {Object.entries({Items:o.subtotal,...(o.discount?{'Bundle savings':-o.discount}:{}),...(o.saving?{['Coupon · '+o.coupon]:-o.saving}:{}),...(o.points?{'Club credit':-o.points}:{}),Shipping:o.shipping,'Order total':o.total}).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{label==='Shipping'&&!value?'Free':value<0?'−'+money(-value):money(value??0)}</dd></div>)}
  </dl>
+ {closed(o)?<p>Returned to store · No payment due</p>:settlement(o).refund>0&&<p>Approved refund · {money(settlement(o).refund)} · Net total {money(net(o))}</p>}
+ {settlement(o).restore>0&&<small>{settlement(o).restore} Club points restored</small>}
  <Service {...{o,manage,refresh,fail}} track={!manage&&['Account','My orders'].includes(page)}/>
  {manage&&o.recovered&&<p>Recovered cart</p>}
  <Parcel o={o}/>
@@ -886,7 +916,7 @@ export default function Store({startAdmin=false}={}){
  {manage&&(!o.issue||o.issue==='Normal')&&o.status!=='Delivered'&&<form className="dispatch" key={o.status+o.tracking+o.days+o.events?.length} onSubmit={async e=>{
   e.preventDefault()
   const form=e.currentTarget,fields=Object.fromEntries(new FormData(form))
-  if(fields.tracking&&fields.status==='Packed')fields.status='Shipped'
+  if(fields.tracking&&fields.status==='Packed')return E('Select Shipped to save a tracking ID')
   if(!fields.coordinates&&!fields.dispatch&&!fields.days&&!fields.tracking&&!fields.place?.trim()&&fields.status===o.status)return E('Choose a new status or enter a checkpoint')
   try{await api('status',{key:o.key,...fields});await refresh()}catch(e){fail(e)}
  }}>
@@ -914,7 +944,7 @@ export default function Store({startAdmin=false}={}){
  const active=v=>now-v.ts<60000,ab=v=>v.items.length&&now-v.ts>=1800000
  const carts=visits.filter(v=>v.items.length),lost=carts.filter(ab),recovered=os.filter(o=>o.recovered)
  const customers=[...new Set(os.map(o=>o.email))]
- const metrics=[['Active browsers',visits.filter(active).length,'Live visitors'],['Added to bag',visits.filter(v=>v.added).length,'Sessions'],['Active carts',carts.length-lost.length,'Active carts'],['Abandoned carts',lost.length,'Abandoned carts'],['Recovered orders',recovered.length,'Recovered orders'],['Orders',os.length,'Orders'],['All orders incl. pending',money(os.reduce((s,o)=>s+o.total,0)),'Orders'],['Abandoned value',money(lost.reduce((s,v)=>s+v.total,0)),'Abandoned carts']]
+ const metrics=[['Active browsers',visits.filter(active).length,'Live visitors'],['Added to bag',visits.filter(v=>v.added).length,'Sessions'],['Active carts',carts.length-lost.length,'Active carts'],['Abandoned carts',lost.length,'Abandoned carts'],['Recovered orders',recovered.length,'Recovered orders'],['Orders',os.length,'Orders'],['Net order value incl. pending',money(amount(os)),'Orders'],['Abandoned value',money(lost.reduce((s,v)=>s+v.total,0)),'Abandoned carts']]
  const rows=tab==='Sessions'?history:tab==='Live visitors'?visits.filter(active):tab==='Abandoned carts'?lost:tab==='Active carts'?carts.filter(v=>!ab(v)):visits
  return <main className="wrap admin"><div className="row">{logo}<Btn to="Home">View store</Btn></div><div className="adminLabel">Super Admin</div><h1>{tab}</h1><p>Updated {stamp(now)} · Refreshes every 8 seconds</p><nav className="adminLinks" aria-label="Store management">
  {Object.entries({Store:[0,7,8,9],Activity:[1,2,3,12,13],Carts:[4,5,6],Growth:[10,11,14,15],Settings:[16,17]}).map(([group,ids])=><div key={group}><b>{group}</b>{ids.map(i=><Btn key={i} aria-current={tab===sections[i]?'page':undefined} to={'Admin/'+sections[i]}>{sections[i]}</Btn>)}</div>)}
@@ -953,8 +983,8 @@ export default function Store({startAdmin=false}={}){
  {product?<><div className="crumb"><Btn to="Shop">All tees</Btn><ChevronRight size={14}/><Btn to={product.cat}>{product.cat}</Btn></div><div className="split productGrid"><Gallery key={product.id} p={product}/><TeePanel key={'details'+product.id} p={product} {...{me,fail,size,Z,qty,N,E,step,heart,saved,add,rates,cart}}/></div><h2>Complete the look</h2>{grid(live.filter(p=>p.id!==product.id).sort((a,b)=>Number(b.cat===product.cat)-Number(a.cat===product.cat)).slice(0,4))}<Feedback key={product.id} p={product} {...{live,grid,fail}}/></>:page==='Checkout'?<><h1>Checkout</h1><div className="split checkoutGrid"><section><h2>Order summary</h2>{bag}</section>{!!items.length&&<form key={me?.email} onSubmit={checkout}><h2>Delivery address</h2><input type="hidden" name="country" value="India"/>{['name','phone','street','city'].map((k,i)=><label key={k}>{['Full name','Mobile number','House, street and locality','City'][i]}<input required name={k} defaultValue={me?.profile?.[k]||""} maxLength={200} pattern={i===1?'[0-9]{10}':undefined}/></label>)}<label>Nearby landmark (optional)<input name="landmark" maxLength={150} placeholder="e.g. opposite the post office"/></label><DeliveryPin/><DeliveryFields key={zone(me?.prefs)} me={me}/><label>Gift wrap · optional<input name="gift" maxLength={180} placeholder="Add a note to request gift wrapping"/></label><fieldset className="paymentChoices"><legend>Payment method</legend>
 <label><input type="radio" name="paymentMethod" value="cash" defaultChecked required/><span><b>Cash on delivery</b><small>Pay in cash when your order arrives.</small></span></label>
 <label><input type="radio" name="paymentMethod" value="upi" required/><span><b>UPI on delivery</b><small>Pay with your UPI app at delivery.</small></span></label>
-</fieldset><p className="paymentNote">Test checkout only. No money is collected and no parcel is shipped.</p><button disabled={busy} className="primary full">{busy?'Saving…':'Place order · '+money(total.total)}</button></form>}</div></>:page==='Account'?<><Account {...{me,Me,orders,saved,fail}}/>{me&&<ClubAccount me={me}/>}{live.flatMap(p=>sizes.map((size,i)=>me?.watch?.[p.id+'-'+size]&&p.stock[i]>0?<Btn className="under" key={p.id+size} to={'shirt/'+p.id}>Back in stock · {p.name} · {size}</Btn>:null))}</>:page==='My orders'?<><div className="orderBook"><h1>My orders</h1><div className="orderFilters" role="group" aria-label="Filter orders">{['All','In progress','Delivered'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>Filter(f)}>{f}</button>)}</div>
- {orders.length?(orders.some(o=>filter==='All'||(filter==='Delivered')===(o.status==='Delivered'))?orders.filter(o=>filter==='All'||(filter==='Delivered')===(o.status==='Delivered')).map(o=>order(o)):<p>No matching orders.</p>):<><p>No orders yet. Your purchases and tracking updates will appear here.</p><Btn to="Shop" className="primary">Shop now</Btn></>}<nav className="orderSupport" aria-label="Order help"><Btn to="Returns"><RotateCcw size={16}/>Returns</Btn><Btn to="Shipping"><Truck size={16}/>Shipping</Btn><Btn to="Contact"><MessageCircle size={16}/>Contact</Btn></nav></div></>:page.startsWith('Order/')?<><h1 className="trackingTitle">Order tracking</h1>{orderView&&order(orderView)}<Btn to="My orders" className="primary"/></>:['Contact','Returns','Shipping'].includes(page)?<Support key={page} page={page} orders={orders} me={me} fail={fail}/>:articles[page]?<Reading page={page}/>:<>
+</fieldset><p className="paymentNote">Test checkout only. No money is collected and no parcel is shipped.</p><button disabled={busy} className="primary full">{busy?'Saving…':'Place order · '+money(total.total)}</button></form>}</div></>:page==='Account'?<><Account {...{me,Me,orders,saved,fail}}/>{me&&<ClubAccount me={me}/>}{live.flatMap(p=>sizes.map((size,i)=>me?.watch?.[p.id+'-'+size]&&p.stock[i]>0?<Btn className="under" key={p.id+size} to={'shirt/'+p.id}>Back in stock · {p.name} · {size}</Btn>:null))}</>:page==='My orders'?<><div className="orderBook"><h1>My orders</h1><div className="orderFilters" role="group" aria-label="Filter orders">{['All','In progress','Delivered','Returns'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>Filter(f)}>{f}</button>)}</div>
+ {orders.length?(orders.some(o=>matchesOrder(o,filter))?orders.filter(o=>matchesOrder(o,filter)).map(o=>order(o)):<p>No matching orders.</p>):<><p>No orders yet. Your purchases and tracking updates will appear here.</p><Btn to="Shop" className="primary">Shop now</Btn></>}<nav className="orderSupport" aria-label="Order help"><Btn to="Returns"><RotateCcw size={16}/>Returns</Btn><Btn to="Shipping"><Truck size={16}/>Shipping</Btn><Btn to="Contact"><MessageCircle size={16}/>Contact</Btn></nav></div></>:page.startsWith('Order/')?<><h1 className="trackingTitle">Order tracking</h1>{orderView&&order(orderView)}<Btn to="My orders" className="primary"/></>:['Contact','Returns','Shipping'].includes(page)?<Support key={page} page={page} orders={orders} me={me} fail={fail}/>:articles[page]?<Reading page={page}/>:<>
  {page==='Search'?<section className="teeSearch" role="search">
  <h1>Search tees</h1>
  <form onSubmit={e=>{e.preventDefault();e.currentTarget.querySelector('input').blur()}}>
