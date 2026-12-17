@@ -999,6 +999,7 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  const orderView=orders.find(o=>o.id===tab||o.previousIds?.includes(tab))
  const sections=['Overview','Live visitors','Areas','Sessions','Active carts','Abandoned carts','Recovered orders','Orders','Products','Inventory','Coupons','Rewards','Customers','Inbox','Analytics','Profit','Storefront','Staff']
  function dashboard(){
+ if(error&&(!me||!dash))return <main className="wrap admin"><section role="alert" className="box extras"><h2>Store data unavailable</h2><p>{error}</p><button className="primary" onClick={()=>location.reload()}>Retry</button></section></main>
  if(!me)return <main className="wrap"><h2>{error||'Checking admin access…'}</h2>{error&&<button onClick={()=>location.reload()}>Retry</button>}</main>
  if(me.staff&&!me.admin)return <main className="wrap admin"><h1>Inventory</h1>{products.map(p=><form key={p.id+p.stock.join('-')} className="box extras" onSubmit={async e=>{e.preventDefault();const form=new FormData(e.target);try{Products((await api('stock',{id:p.id,previous:p.stock,stock:sizes.map(s=>+form.get(s))})).products);alert('Stock updated')}catch(e){fail(e)}}}><b>{p.name}</b><div className="stocks">{sizes.map((s,i)=><label key={s}>{s}<input type="number" min="0" required name={s} defaultValue={p.stock[i]}/></label>)}</div><button className="primary">Save stock</button></form>)}</main>
  if(!me.admin)return <main className="wrap"><a href="/x-9cb900e4a5">Owner sign in</a></main>
