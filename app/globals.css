@@ -1124,3 +1124,47 @@ footer.edition:before{bottom:0;letter-spacing:-.065em;font-size:22vw}
 .returnItem .choiceSet button{background:#fbf0f0;border-radius:.55rem;padding:.65rem;font-size:.86rem}
 .returnItem .choiceSet button[aria-pressed=true]{background:#bc1234;color:white}
 .returnItem input{min-width:0;width:100%;margin:0}
+
+/* Store management */
+main.admin.wrap{--red:#cb1030;--line:#f3dce0;background:#fff7f7;color:#522330;box-shadow:0 0 0 100vmax #fff7f7;clip-path:inset(0 -100vmax);padding-block:1rem 4rem}
+.admin .deskLayout{display:grid;gap:clamp(.7rem,2vw,2rem);align-items:start;margin-top:1rem;grid-template-columns:minmax(0,1fr)}
+.admin .deskContent{min-width:0}
+.admin .deskContent>h1{font-size:clamp(1.8rem,3vw,2.8rem);margin:.2rem 0;color:#801029}
+.admin .deskContent>p:first-of-type{font-size:.85rem;margin:0 0 1.3rem;color:#855963}
+.admin .adminLabel{color:var(--red);margin:0}
+.admin .adminLinks{margin:0;border-top:.25rem solid var(--red)}
+.admin .adminLinks button[aria-current],.admin .primary,.admin .switches button[aria-pressed=true],.admin .pulseCards button[aria-pressed=true]{color:white;background:linear-gradient(110deg,#ad0829,#df1434);border-color:transparent}
+.admin :is(.box,.tasks>* , .metrics>*,.insights>section,.pulseBoard,.logItem){background:white;border:1px solid var(--line);border-radius:1rem;box-shadow:0 .35rem 1.4rem #96072206}
+.admin .pulseBoard{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;padding:clamp(.85rem,2vw,1.6rem);margin:1rem 0}
+.admin .pulseBoard :is(h3,strong),.admin .reportGrid h3{color:#87112a;margin:0}
+.admin .pulseBoard .row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.55rem;align-items:center;font-size:.9rem}
+.admin .switches{display:flex;flex-wrap:wrap;gap:.25rem}
+.admin .switches button,.admin .pulseCards button{background:#fff4f5;color:#9c1832;padding:.65rem .85rem;border-radius:.65rem;font-size:.82rem;font-weight:650;margin:0;white-space:normal}
+.admin .pulseCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(10rem,45%),1fr));gap:.6rem}
+.admin .pulseCards button{text-align:left;border:1px solid #f8dbe0;padding:clamp(.6rem,1.25vw,1.15rem)}
+.admin .pulseCards button b{display:block;font-size:clamp(1.2rem,2.1vw,2rem);color:inherit;letter-spacing:-.045em;margin-top:.35rem}
+.admin .plotArea{display:flex;gap:.6rem;height:clamp(10rem,21vw,17rem);margin-top:.6rem}
+.admin .axis,.admin .ticks{display:flex;justify-content:space-between;font-size:.75rem;color:#855963}
+.admin .axis{flex-direction:column;margin-block:-.5rem;min-width:2rem}
+.admin .ticks{margin-left:2.6rem}
+.admin .plot{display:flex;position:relative;flex:1;min-width:0;background:repeating-linear-gradient(#f4e3e6 0 1px,transparent 1px 25%);border-bottom:1px solid #eed9dc}
+.admin .plot svg{position:absolute;width:100%;height:100%;inset:0;overflow:visible}
+.admin .plot button{position:relative;display:block;flex:1;min-width:0;padding:0;border:0;margin:0;background:transparent;border-radius:0}
+.admin .plot button:is(:hover,[aria-pressed=true]){background:#cc09260a}
+.admin .plot i{position:absolute;left:50%;transform:translateX(-50%);background:#ee8693}
+.admin .plot .bar{bottom:0;height:var(--level);width:min(70%,3.5rem);border-radius:.4rem .4rem 0 0}
+.admin .plot .dot{bottom:var(--level);transform:translate(-50%,50%);width:.55rem;height:.55rem;border-radius:50%;box-shadow:0 0 0 .12rem white}
+.admin .plot button[aria-pressed=true] i{background:#ce0527;box-shadow:0 0 0 .2rem #cc032519}
+.admin .pulseBoard small{display:block;color:#805661;font-size:.8rem;line-height:1.5}
+.admin .logItem{display:grid;align-items:center;grid-template-columns:1fr 1.35fr 1fr auto;gap:.8rem;padding:1rem;font-size:.88rem}
+.admin .logItem strong{font-size:.77rem;border-radius:2rem;padding:.4rem .65rem;background:#f8f1f2;justify-self:start}
+.admin .logItem [data-status=Live]{background:#cb1030;color:white}
+.admin .logItem [data-status=Abandoned]{background:#ffe0e4;color:#ad0725}
+.admin .reportGrid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));align-items:start;margin-top:1rem}
+.admin .reportGrid .box{width:100%;min-width:0;margin:0;max-width:none}
+.admin .reportGrid progress{display:block;width:100%;accent-color:var(--red);height:.85rem}
+@media(min-width:68rem){.admin .deskLayout{grid-template-columns:13rem minmax(0,1fr)}.admin .deskLayout .adminLinks{display:grid;grid-template-columns:1fr;gap:.5rem;padding:.7rem}.admin .adminLinks button{padding:.46rem .65rem}}
+@media(max-width:47rem){.admin .logItem{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.admin .logItem>strong{grid-area:1/2;justify-self:end}.admin .deskLayout .adminLinks{display:flex;overflow-x:auto;gap:.3rem;max-width:100%;min-width:0}.admin .deskLayout .adminLinks>div{display:contents}.admin .deskLayout .adminLinks b{display:none}.admin .deskLayout .adminLinks button{white-space:nowrap;flex:none;padding:.75rem}.admin .switches button{padding:.65rem .55rem}}
+@media print{.admin .deskLayout{display:block}.admin .deskLayout .adminLinks{display:none}.admin .pulseBoard{break-inside:avoid;print-color-adjust:exact}}
+@media(min-width:48rem){.admin .pulseCards:has(button:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pic>a:first-child{display:block;width:100%}

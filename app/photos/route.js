@@ -1,23 +1,20 @@
-import {env} from 'cloudflare:workers'
-import {getChatGPTUser} from '../chatgpt-auth'
-export const dynamic='force-dynamic'
+import {connection} from '../../server/db'
+import {owner} from '../../server/auth'
+import {upload,download} from '../../server/photos'
+const bucket={
+ async put(id,bytes,{httpMetadata}){
+  await connection().query('INSERT INTO exclsv.photos VALUES ($1,$2,$3)',[id,httpMetadata.contentType,Buffer.from(bytes)])
+ },
+ async get(id){
+  const {rows}=await connection().query('SELECT mime,bytes FROM exclsv.photos WHERE id=$1',[id])
+  if(rows[0])return {body:rows[0].bytes,httpMetadata:{contentType:rows[0].mime}}
+ }
+}
 export async function POST(req){
- const user=await getChatGPTUser()
- if(!user?.email||user.email.toLowerCase()!==env.STORE_OWNER_EMAIL?.trim().toLowerCase()||req.headers.get('sec-fetch-site')==='cross-site')return new Response('Owner access required',{status:403})
- const max=5*1024*1024
- if(+req.headers.get('content-length')>max)return new Response('Choose an image under 5 MB',{status:413})
- const bytes=new Uint8Array(await req.arrayBuffer())
- const starts=(...ns)=>ns.every((v,i)=>bytes[i]===v)
- const type=starts(255,216,255)?'image/jpeg':starts(137,80,78,71,13,10,26,10)?'image/png':starts(82,73,70,70)&&String.fromCharCode(...bytes.slice(8,12))==='WEBP'?'image/webp':''
- if(!type||bytes.length>max||bytes.length<32)return new Response('Use a JPG, PNG or WebP up to 5 MB',{status:400})
- const key=crypto.randomUUID()
- await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:type}})
- return Response.json({url:'/photos?id='+key})
+ if(!process.env.DATABASE_URL)return new Response(null,{status:503})
+ return upload(req,bucket,await owner())
 }
 export async function GET(req){
- const id=new URL(req.url).searchParams.get('id')
- if(!/^[a-f0-9-]{36}$/.test(id))return new Response(null,{status:404})
- const file=await env.BUCKET.get(id)
- if(!file)return new Response(null,{status:404})
- return new Response(file.body,{headers:{'Content-Type':file.httpMetadata.contentType,'X-Content-Type-Options':'nosniff','Cache-Control':'private,max-age=86400'}})
+ if(!process.env.DATABASE_URL)return new Response(null,{status:404})
+ return download(req,bucket)
 }
