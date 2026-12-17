@@ -1,4 +1,4 @@
-import {transaction} from '../../server/db'
+import {transaction,storeFailure} from '../../server/db'
 import {handleOrders} from '../../server/orders'
 import {owner} from '../../server/auth'
 import {initial,homeRows,defaultRates} from '../store'
@@ -7,8 +7,9 @@ export async function POST(req){
  const send=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('content-type')!=='application/json')return send({error:'Access denied'},403)
  if(process.env.DATABASE_URL){
+  let user
   try{
-   const user=await owner()
+   user=await owner()
    const body=await req.text()
    for(let i=0;i<3;i++){
     try{
@@ -20,7 +21,9 @@ export async function POST(req){
    }
   }catch(err){
    if(['40001','40P01','23505'].includes(err.code))return send({error:'Store data changed. Please refresh and retry.'},503)
-   return send({error:'Store connection unavailable.'},503)
+   const [code,hint]=storeFailure(err)
+   console.error('EXCLSV store request failed',code)
+   return send({error:user?.isOwner?code+' · '+hint:'Store connection unavailable.'},503)
   }
  }
  const data=await req.json().catch(()=>null)
