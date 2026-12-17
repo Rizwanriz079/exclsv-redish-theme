@@ -1,3 +1,5 @@
+import supabaseRoots from './supabase-roots.js'
+import {rootCertificates} from 'node:tls'
 import {Pool} from 'pg'
 let pool
 export function connection(){
@@ -5,7 +7,9 @@ export function connection(){
   const raw=process.env.DATABASE_URL.trim().replace(/^(['"])(.*)\1$/, '$2')
   const url=new URL(raw)
   if(!['postgresql:','postgres:'].includes(url.protocol)||!url.username||!url.password||/\[YOUR-DATABASE-PASSWORD\]/i.test(decodeURIComponent(url.password)))throw Object.assign(new Error('Invalid database configuration'),{code:'ERR_INVALID_URL'})
-  const ca=process.env.DATABASE_CA_CERT?.trim().replaceAll('\\n','\n')
+  const customCa=process.env.DATABASE_CA_CERT?.trim().replaceAll('\\n','\n')
+  const hosted=url.hostname.endsWith(".pooler.supabase.com") || /^db[.][a-z0-9-]+[.]supabase[.]co$/.test(url.hostname)
+  const ca=customCa || (hosted ? [...rootCertificates,...supabaseRoots] : undefined)
   for(const key of ['ssl','sslmode','sslrootcert','sslcert','sslkey'])url.searchParams.delete(key)
   pool=new Pool({connectionString:url.href,max:3,connectionTimeoutMillis:8000,idleTimeoutMillis:10000,ssl:{rejectUnauthorized:true,...(ca?{ca}:{})}})
  }
