@@ -1176,4 +1176,3 @@ main.admin.wrap{--red:#cb1030;--line:#f3dce0;background:#fff7f7;color:#522330;bo
 
 .bagLoading{display:grid;gap:1rem;padding:2rem 0}
 .bagLoading progress{width:100%;accent-color:#bc1125}
-.buyTee[aria-busy=true]:disabled{text-decoration:none;opacity:.8}

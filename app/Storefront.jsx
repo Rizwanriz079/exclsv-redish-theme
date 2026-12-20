@@ -11,6 +11,18 @@ import {homeRows,defaultRates,offerTotal,cats,sizes,regions,initial,bill,statuse
 const money=n=>'₹'+n.toLocaleString('en-IN'),sum=p=>p.stock.reduce((a,b)=>a+b,0),when=t=>new Date(t).toLocaleString('en-IN')
 const info={'Our story':'EXCLSV is a collection of T-shirts for everyday wear, from bold graphic prints to relaxed oversized fits.','Shipping':'Standard delivery within India costs ₹49 for one T-shirt. Two or more T-shirts ship free. Your order status is available in My orders.','Returns':'For a return request, send your order number and the reason through Contact. Keep the T-shirt unworn with tags intact until your request is reviewed.','Privacy':'We use a guest identifier saved in this browser or your existing account for your wishlist, browsing history, stock alerts, rewards and orders. Opening an invitation while signed in links the referral code to your account. The store owner can see both accounts and referral status. Remove the code in your bag before ordering to unlink it. Product reviews and review photos are visible to other shoppers. The tracking map uses OpenStreetMap tiles and may look up the six-digit delivery PIN with Pincodez. Google Maps can show a checkpoint. Locating the address or opening directions shares the destination address and landmark with Google Maps. We store a browser identifier, page activity, bag contents and timestamps for store analytics. We count delivery PIN searches by browser, time and product or checkout. When available, we use approximate network location to count visits by area. Only the store owner can see the area report. Delivery details are saved when you place an order. Contact us about your data.','Terms':'This private store is a preview. Prices and stock are examples. Ordering is currently paused. No payments are collected or products dispatched.'}
 const slides=[['The Tee','Edit.','Shop now','Shop','/exclsv.webp'],['Oversized','Tees.','Shop now','Oversized','/ex-oversized.webp'],['Graphic','Tees.','Shop now','Graphic','/ex-graphic.webp']]
+// Before the store responds the local cart contains only new additions.
+function mergeBag(existing,pending,products){
+ const merged=existing.map(item=>({...item}))
+ for(const item of pending){
+  const tee=products.find(p=>p.id===item.id)
+  const match=merged.find(c=>c.id===item.id&&c.size===item.size)
+  const left=tee&&!tee.hidden?tee.stock[sizes.indexOf(item.size)]:0
+  if(match)match.qty+=Math.max(0,Math.min(item.qty,left-match.qty))
+  else if(left>0)merged.push({...item,qty:Math.min(item.qty,left)})
+ }
+ return merged
+}
 function go(x){
  if(location.pathname.startsWith('/x-')&&!x.startsWith('Admin')){location.assign('/#'+encodeURIComponent(x));return}location.hash=encodeURIComponent(x)}
 let previewMode=false
@@ -159,7 +171,7 @@ function RewardsAdmin({dash,refresh,fail}){
  <h2>Order points</h2>{dash.orders.map(o=><article className="box ruleGrid" key={o.key}><b>{o.id} · {name(o.person)}</b><span>{settlement(o).earned} points {o.status==='Delivered'?'earned':'pending'}</span><span>{o.points||0} redeemed</span></article>)}</section>
 }
 
-function Account({me,Me,orders,saved,fail}){
+function Account({me,Me,orders,ordersReady,saved,fail}){
  const [done,Done]=state(false)
  if(!me)return <p>Loading account…</p>
  const profile=me.profile||{}
@@ -170,7 +182,7 @@ function Account({me,Me,orders,saved,fail}){
  }
  return <section className="customer"><h1>My account</h1><div className="accountGrid"><div>
  <div className="identity"><span>{name.charAt(0).toUpperCase()}</span><div><h3>{name}</h3><div>{me.email}</div></div></div>
- <div className="shortcuts"><Btn to="My orders"><ShoppingBag/>My orders <b>{orders.length}</b></Btn><Btn to="Wishlist"><Heart/>Wishlist <b>{saved.length}</b></Btn></div>
+ <div className="shortcuts"><Btn to="My orders"><ShoppingBag/>My orders <b>{ordersReady?orders.length:'…'}</b></Btn><Btn to="Wishlist"><Heart/>Wishlist <b>{saved.length}</b></Btn></div>
  <div className="accountLinks">{['Returns','Shipping','Contact'].map(x=><Btn key={x} to={x}>{x}<ChevronRight size={18}/></Btn>)}<small>{me.guest?"Guest access is linked to this browser.":"Your orders are saved to this profile."}</small></div>
  </div><form className="box profile" onSubmit={save} onChange={()=>Done(false)}>
  <h2>My profile</h2><p>Save your details for faster checkout in India.</p>
@@ -232,7 +244,7 @@ function DeliveryStatus({pin,prefs,region,ready=true,product,edited=true}){
  },[pin,ready,edited,product])
  const valid=/^[1-9][0-9]{5}$/.test(pin)
  const ok=accepts(pin,prefs,region)
- return <div role="status" className={'pinResult '+(ready&&valid?(ok?'canShip':'noShip'):'')}>{!ready?'Checking delivery areas…':!pin?(zone(prefs)==='kerala'?'Delivery within Kerala only':'Enter your PIN to check delivery'):!valid?'Enter a six-digit PIN':ok?'Delivery available · '+pin+' · About '+(prefs.days||5)+' days after confirmation':zone(prefs)==='kerala'&&region!==undefined&&region!=='Kerala'?'Choose Kerala for delivery':'We don’t deliver to '+pin+' yet. We hope to reach your area soon!'}</div>
+ return <div role="status" className={'pinResult '+(ready&&valid?(ok?'canShip':'noShip'):'')}>{!ready?(valid?'Checking delivery…':'Enter your delivery PIN'):!pin?(zone(prefs)==='kerala'?'Delivery within Kerala only':'Enter your PIN to check delivery'):!valid?'Enter a six-digit PIN':ok?'Delivery available · '+pin+' · About '+(prefs.days||5)+' days after confirmation':zone(prefs)==='kerala'&&region!==undefined&&region!=='Kerala'?'Choose Kerala for delivery':'We don’t deliver to '+pin+' yet. We hope to reach your area soon!'}</div>
 }
 function DeliveryFields({me}){
  const prefs=me?.prefs||{},local=zone(prefs)==='kerala'
@@ -266,7 +278,7 @@ function TeePanel({p,me,fail,size,Z,qty,N,E,step,heart,saved,add,rates,cart}){
  <div className="sizeTiles" role="group" aria-label="Select tee size">{sizes.map((s,i)=><button key={s} aria-pressed={size===s} disabled={!available(s)} onClick={()=>choose(s)}><b>{s}</b><span>{unit==='in'?(36+i*2)+'″':Math.round((36+i*2)*2.54)+' cm'}</span></button>)}</div>
  <small>Measure around the fullest part of your chest. Sizes are approximate.</small>
  </section>
- <div className="buyLine">{step(qty,n=>N(qty+n),size?count:1)}<button className="primary buyTee" aria-busy={!me} disabled={!count||!me||p.hidden||qty>count} onClick={()=>add(p,size,qty)}><ShoppingBag size={18}/>{!me?'Checking stock…':sum(p)?'Add to bag':'Sold out'}</button></div>
+ <div className="buyLine">{step(qty,n=>N(qty+n),size?count:1)}<button className="primary buyTee" disabled={!count||p.hidden||qty>count} onClick={()=>add(p,size,qty)}><ShoppingBag size={18}/>{sum(p)?'Add to bag':'Sold out'}</button></div>
  {p.stock.includes(0)&&<div className="alertSizes">Restock alerts {sizes.map((s,i)=>!p.stock[i]&&<button className="under" key={s} onClick={()=>api('watch',{id:p.id,size:s}).then(()=>Notify('Watching size '+s+' in your account')).catch(fail)}>Notify me · {s}</button>)}<small role="status">{notice}</small></div>}
  <div className="teeDeal"><Truck size={20}/><div><b>Free delivery on 2+ tees</b><span>Save {rates.pair}% on 2 or {rates.trio}% on 3 or more.</span></div></div>
  <div className="pinLine"><label htmlFor="deliveryPin"><MapPin size={17}/> Delivery PIN</label><input id="deliveryPin" inputMode="numeric" autoComplete="postal-code" placeholder="6-digit PIN" maxLength={6} value={pin} onChange={e=>P(e.target.value.replace(/\D/g,''))}/></div>
@@ -838,7 +850,15 @@ function Vibes({title}){
  return <section className="vibes"><h2>{title}</h2><div>{[['Graphic','/graphic-studio.webp'],['Oversized','/oversized-studio.webp'],['Essentials','/tee-hero.webp']].map(([name,img],i)=><Btn key={name} to={name} className="vibe" style={{'--delay':i*90+'ms'}}><img src={img} loading="lazy" alt=""/><span>{name}</span></Btn>)}</div></section>
 }
 export default function Store({startAdmin=false,startPage='Home'}={}){
- const [page,P]=state(startAdmin?'Admin':startPage),[products,Products]=state(initial),[me,Me]=state(null),[cart,C]=state([]),[saved,S]=state([]),[overlay,O]=state(''),[slide,L]=state(0),[query,Q]=state(''),[sort,T]=state('Featured'),[stock,F]=state(false),[cols,G]=state(4),[size,Z]=state(''),[qty,N]=state(1),[error,E]=state(''),[busy,B]=state(false),[orders,R]=state([]),[dash,D]=state(null),[edit,A]=state(null),[token,K]=state('')
+ const [page,P]=state(startAdmin?'Admin':startPage),[products,Products]=state(initial),[me,Me]=state(null),[cart,setCart]=state([]),[saved,S]=state([]),[overlay,O]=state(''),[slide,L]=state(0),[query,Q]=state(''),[sort,T]=state('Featured'),[stock,F]=state(false),[cols,G]=state(4),[size,Z]=state(''),[qty,N]=state(1),[error,E]=state(''),[busy,B]=state(false),[orders,R]=state([]),[dash,D]=state(null),[edit,A]=state(null),[token,K]=state('')
+ const [ordersReady,OrdersReady]=state(false)
+ const [loadFailed,LoadFailed]=state(false)
+ const pendingBag=useRef([])
+ function C(next){
+  if(!me)pendingBag.current=next
+  setCart(next)
+ }
+ const pendingHearts=useRef(new Set())
  const [playing,PlaySlides]=state(false),[inView,InView]=state(true)
  const [selected,Sizes]=state([]),[price,Price]=state(-1)
  function clearFilters(){Sizes([]);Price(-1);F(false);T('Featured')}
@@ -852,12 +872,26 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  effect(()=>{
  function navigate(){Notice(null);P(decodeURIComponent(location.hash.slice(1))||(startAdmin?'Admin':startPage));O('');N(1);Z('');Q('');clearFilters();A(null);E('');scrollTo(0,0)}
  navigate();addEventListener('hashchange',navigate)
+ loadStore()
+ return ()=>removeEventListener('hashchange',navigate)
+ },[])
+ function loadStore(){
+ LoadFailed(false);E('')
  api('load',{ref:new URLSearchParams(location.search).get('ref')}).then(d=>{
  if(d.referral)Apply(d.referral)
  if(location.search.includes('ref=')){const url=new URL(location.href);url.searchParams.delete('ref');window.history.replaceState(window.history.state,'',url)}
- Products(d.products);C(d.cart);S(d.saved);Me(d);K(crypto.randomUUID())}).catch(fail)
- return ()=>removeEventListener('hashchange',navigate)
- },[])
+ Products(d.products)
+ const merged=mergeBag(d.cart,pendingBag.current,d.products)
+ const quantity=rows=>rows.reduce((n,row)=>n+row.qty,0)
+ if(quantity(merged)<quantity(d.cart)+quantity(pendingBag.current)){
+  Notice(null)
+  E('Stock changed. Check your bag before ordering.')
+ }
+ setCart(merged)
+ const ids=[...new Set([...d.saved,...pendingHearts.current])]
+ if(pendingHearts.current.size)api('save',{ids}).catch(fail)
+ S(ids);Me(d);K(crypto.randomUUID())}).catch(e=>{LoadFailed(true);fail(e)})
+ }
  const [days,period]=state(30)
  function refresh(){return api('dashboard',{areas:tab==='Areas',days}).then(d=>{D(d);Products(d.products)}).catch(fail)}
  effect(()=>{
@@ -865,7 +899,7 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  if(admin){if(!me.admin)return;refresh();const id=setInterval(refresh,8000);return ()=>clearInterval(id)}
  let timer,alive=true
  if(['Account','My orders','Contact','Returns'].includes(page)||page.startsWith('Order/')){
-  const reload=()=>{if(!document.hidden)api('orders').then(d=>{if(alive){R(d.orders);Me(m=>m.points===d.points&&JSON.stringify(m.club)===JSON.stringify(d.club)?m:{...m,points:d.points,club:d.club})}}).catch(fail)}
+  const reload=()=>{if(!document.hidden)api('orders').then(d=>{if(alive){R(d.orders);OrdersReady(true);Me(m=>m.points===d.points&&JSON.stringify(m.club)===JSON.stringify(d.club)?m:{...m,points:d.points,club:d.club})}}).catch(fail)}
   reload();timer=setInterval(reload,12000)
  }
  function ping(){if(!document.hidden&&!busy)api('visit',{cart,product:product?.id,page:overlay==='Bag'?'Bag':product?.name||page}).then(d=>{if(alive&&d.products){Products(d.products);if(JSON.stringify(d.prefs)!==JSON.stringify(me.prefs)||JSON.stringify(d.layout)!==JSON.stringify(me.layout))Me(m=>({...m,layout:d.layout,prefs:d.prefs}))}}).catch(fail)}
@@ -891,7 +925,7 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  if(q>p.stock[sizes.indexOf(s)]||p.hidden)return E('No more stock available in this size')
  Notice({id:crypto.randomUUID(),decrease:n<0,label:n>0?'Added to bag':'Quantity updated',name:p.name});C([...cart.filter(c=>!match(c)),...(q>0?[{id:p.id,size:s,qty:q}]:[])]);E('');if(page!=='Checkout')O('Bag')
  }
- function heart(id){const ids=saved.includes(id)?saved.filter(x=>x!==id):[...saved,id];S(ids);api('save',{ids}).catch(fail)}
+ function heart(id){const ids=saved.includes(id)?saved.filter(x=>x!==id):[...saved,id];S(ids);if(!me){pendingHearts.current=new Set(ids);return}api('save',{ids}).catch(fail)}
  const terms=query.trim().toLowerCase().split(/\s+/)
  let live=products.filter(p=>!p.hidden),list=live.filter(p=>(!cats.includes(page)||p.cat===page)&&(page!=='Wishlist'||saved.includes(p.id))&&matches(p,selected,price,stock)&&terms.every(term=>(p.name+' '+(p.color||'')+' '+p.cat+' tee tees t-shirt tshirt').toLowerCase().includes(term)))
  if(page==='New In'||sort==='Newest')list.sort((a,b)=>b.id-a.id)
@@ -955,7 +989,8 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();go('shirt/'+p.id)}
  }}><img src={p.img} alt={p.name} onMouseEnter={e=>{const next=productPhotos(p)[1];if(next)e.currentTarget.src=next}} onMouseLeave={e=>e.currentTarget.src=p.img}/></a><button className="fav" aria-label="Toggle wishlist" onClick={()=>heart(p.id)}><Heart key={String(saved.includes(p.id))} size={20} fill={saved.includes(p.id)?'crimson':'none'} color={saved.includes(p.id)?'crimson':'currentColor'}/></button>{(!sum(p)||p.id>6||p.id===1)&&<small className="tag">{!sum(p)?'Sold out':'New'}</small>}<Btn className="quick" to={'shirt/'+p.id} aria-label="Choose size"><Plus size={19}/></Btn></div><Btn className="name" to={'shirt/'+p.id}>{p.name}</Btn><div>{money(p.price)}</div></article>)}</div>:<div className="empty">No T-shirts here yet.<br/><Btn className="primary" to="Shop">Shop now</Btn></div>}
  function step(q,change,max){return <div className="step"><button aria-label="Decrease quantity" disabled={q<=1} onClick={()=>change(-1)}><Minus size={16}/></button>{q}<button aria-label="Increase quantity" disabled={q>=max} onClick={()=>change(1)}><Plus size={16}/></button></div>}
- const bag=<>{!me?<div role="status" className="bagLoading">{error?<button className="under" onClick={()=>location.reload()}>Retry loading bag</button>:<>Loading your bag…<progress/></>}</div>:items.length?<>{items.map(p=><div className="line" key={p.id+p.size+p.qty}><img src={p.img}/><div><b>{p.name}</b><p>{p.size} · {money(p.price)}</p>{step(p.qty,n=>add(p,p.size,n),p.stock[sizes.indexOf(p.size)])}</div><button aria-label="Remove" onClick={()=>remove(p)}><Trash2 size={19}/></button></div>)}<p className="deal">{total.qty===1?'Add one more for '+rates.pair+'% off and free delivery':total.qty===2?'Add one more for '+rates.trio+'% off':rates.trio+'% off and free delivery applied'}</p><progress aria-label="Free shipping at two tees" max="2" value={Math.min(total.qty,2)}/><Redeem {...{coupon,Apply,items,rates}}/>{!!me?.points&&<label className="clubToggle"><input type="checkbox" checked={usePoints} onChange={e=>Use(e.target.checked)}/> Use Club credit · {money(Math.min(me.points,total.total+points))}</label>}{Object.entries({Subtotal:total.subtotal,Discount:-total.discount,...(total.saving?{[total.coupon]:-total.saving}:{}),Shipping:total.shipping,...(points?{'Club credit':-points}:{}),Total:total.total}).map(([k,v])=><p className="row" key={k}>{k}<b>{money(v)}</b></p>)}</>:<div className="empty"><ShoppingBag size={44}/><h3>Your bag’s looking lonely.</h3><Btn className="primary" to="Shop" onClick={()=>{O('');go('Shop')}}>Unleash the drip</Btn></div>}</>
+ const loading=<div role="status" className="bagLoading">{loadFailed||error?<button className="under" onClick={()=>location.reload()}>Retry</button>:'Loading…'}</div>
+ const bag=<>{!me?<div role="status" className="bagLoading">{items.map(p=><div className="line" key={p.id+p.size}><img src={p.img} alt=""/><div><b>{p.name}</b><p>{p.size} × {p.qty}</p></div></div>)}{loadFailed?<button className="under" onClick={loadStore}>Retry loading bag</button>:<>{items.length?'Confirming availability…':'Loading your bag…'}<progress/></>}</div>:items.length?<>{items.map(p=><div className="line" key={p.id+p.size+p.qty}><img src={p.img}/><div><b>{p.name}</b><p>{p.size} · {money(p.price)}</p>{step(p.qty,n=>add(p,p.size,n),p.stock[sizes.indexOf(p.size)])}</div><button aria-label="Remove" onClick={()=>remove(p)}><Trash2 size={19}/></button></div>)}<p className="deal">{total.qty===1?'Add one more for '+rates.pair+'% off and free delivery':total.qty===2?'Add one more for '+rates.trio+'% off':rates.trio+'% off and free delivery applied'}</p><progress aria-label="Free shipping at two tees" max="2" value={Math.min(total.qty,2)}/><Redeem {...{coupon,Apply,items,rates}}/>{!!me?.points&&<label className="clubToggle"><input type="checkbox" checked={usePoints} onChange={e=>Use(e.target.checked)}/> Use Club credit · {money(Math.min(me.points,total.total+points))}</label>}{Object.entries({Subtotal:total.subtotal,Discount:-total.discount,...(total.saving?{[total.coupon]:-total.saving}:{}),Shipping:total.shipping,...(points?{'Club credit':-points}:{}),Total:total.total}).map(([k,v])=><p className="row" key={k}>{k}<b>{money(v)}</b></p>)}</>:<div className="empty"><ShoppingBag size={44}/><h3>Your bag’s looking lonely.</h3><Btn className="primary" to="Shop" onClick={()=>{O('');go('Shop')}}>Unleash the drip</Btn></div>}</>
  async function checkout(e){
  e.preventDefault();B(true)
  try{const {paymentMethod,gift,...address}=Object.fromEntries(new FormData(e.target));if(!accepts(address.pin,me.prefs,address.state))throw Error('We don’t deliver to this area yet. We hope to reach you soon!');let d=await api('buy',{gift,points,cart,coupon:total.coupon,address,paymentMethod,total:total.total,token});Products(d.products);Use(false);Me({...me,first:false,points:me.points-points});C([]);Notice(null);Apply(null);K(crypto.randomUUID());R([d.order]);go('Order/'+d.order.id)}catch(e){fail(e)}finally{B(false)}
@@ -1050,8 +1085,8 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  {product?<><div className="crumb"><Btn to="Shop">All tees</Btn><ChevronRight size={14}/><Btn to={product.cat}>{product.cat}</Btn></div><div className="split productGrid"><Gallery key={product.id} p={product}/><TeePanel key={'details'+product.id} p={product} {...{me,fail,size,Z,qty,N,E,step,heart,saved,add,rates,cart}}/></div><h2>Complete the look</h2>{grid(live.filter(p=>p.id!==product.id).sort((a,b)=>Number(b.cat===product.cat)-Number(a.cat===product.cat)).slice(0,4))}<Feedback key={product.id} p={product} {...{live,grid,fail}}/></>:page==='Checkout'?<><h1>Checkout</h1><div className="split checkoutGrid"><section><h2>Order summary</h2>{bag}</section>{me?.preview&&<section className="box"><h2>Checkout is paused</h2><p>Your bag is saved in this browser. Ordering will open when the store is ready.</p><Btn to="Shop">Continue shopping</Btn></section>}{!!items.length&&me&&!me.preview&&<form key={me?.email} onSubmit={checkout}><h2>Delivery address</h2><input type="hidden" name="country" value="India"/>{['name','phone','street','city'].map((k,i)=><label key={k}>{['Full name','Mobile number','House, street and locality','City'][i]}<input required name={k} defaultValue={me?.profile?.[k]||""} maxLength={200} pattern={i===1?'[0-9]{10}':undefined}/></label>)}<label>Nearby landmark (optional)<input name="landmark" maxLength={150} placeholder="e.g. opposite the post office"/></label><DeliveryPin/><DeliveryFields key={zone(me?.prefs)} me={me}/><label>Gift wrap · optional<input name="gift" maxLength={180} placeholder="Add a note to request gift wrapping"/></label><fieldset className="paymentChoices"><legend>Payment method</legend>
 <label><input type="radio" name="paymentMethod" value="cash" defaultChecked required/><span><b>Cash on delivery</b><small>Pay in cash when your order arrives.</small></span></label>
 <label><input type="radio" name="paymentMethod" value="upi" required/><span><b>UPI on delivery</b><small>Pay with your UPI app at delivery.</small></span></label>
-</fieldset><p className="paymentNote">Test checkout only. No payments are collected.</p><button disabled={busy||me?.preview} className="primary full">{busy?'Saving…':'Place order · '+money(total.total)}</button></form>}</div></>:page==='Account'?<><Account {...{me,Me,orders,saved,fail}}/>{me&&<ClubAccount me={me}/>}{live.flatMap(p=>sizes.map((size,i)=>me?.watch?.[p.id+'-'+size]&&p.stock[i]>0?<Btn className="under" key={p.id+size} to={'shirt/'+p.id}>Back in stock · {p.name} · {size}</Btn>:null))}</>:page==='My orders'?<><div className="orderBook"><h1>My orders</h1><div className="orderFilters" role="group" aria-label="Filter orders">{['All','In progress','Delivered','Returns'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>Filter(f)}>{f}</button>)}</div>
- {orders.length?(orders.some(o=>matchesOrder(o,filter))?orders.filter(o=>matchesOrder(o,filter)).map(o=>order(o)):<p>No matching orders.</p>):<><p>No orders yet. Your purchases and tracking updates will appear here.</p><Btn to="Shop" className="primary">Shop now</Btn></>}<nav className="orderSupport" aria-label="Order help"><Btn to="Returns"><RotateCcw size={16}/>Returns</Btn><Btn to="Shipping"><Truck size={16}/>Shipping</Btn><Btn to="Contact"><MessageCircle size={16}/>Contact</Btn></nav></div></>:page.startsWith('Order/')?<><h1 className="trackingTitle">Order tracking</h1>{orderView&&order(orderView)}<Btn to="My orders" className="primary"/></>:['Contact','Returns','Shipping'].includes(page)?<Support key={page} page={page} orders={orders} me={me} fail={fail}/>:articles[page]?<Reading page={page}/>:<>
+</fieldset><p className="paymentNote">Test checkout only. No payments are collected.</p><button disabled={busy||me?.preview} className="primary full">{busy?'Saving…':'Place order · '+money(total.total)}</button></form>}</div></>:page==='Account'?<><Account {...{me,Me,orders,ordersReady,saved,fail}}/>{me&&<ClubAccount me={me}/>}{live.flatMap(p=>sizes.map((size,i)=>me?.watch?.[p.id+'-'+size]&&p.stock[i]>0?<Btn className="under" key={p.id+size} to={'shirt/'+p.id}>Back in stock · {p.name} · {size}</Btn>:null))}</>:page==='My orders'?<><div className="orderBook"><h1>My orders</h1><div className="orderFilters" role="group" aria-label="Filter orders">{['All','In progress','Delivered','Returns'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>Filter(f)}>{f}</button>)}</div>
+ {!ordersReady?loading:orders.length?(orders.some(o=>matchesOrder(o,filter))?orders.filter(o=>matchesOrder(o,filter)).map(o=>order(o)):<p>No matching orders.</p>):<><p>No orders yet. Your purchases and tracking updates will appear here.</p><Btn to="Shop" className="primary">Shop now</Btn></>}<nav className="orderSupport" aria-label="Order help"><Btn to="Returns"><RotateCcw size={16}/>Returns</Btn><Btn to="Shipping"><Truck size={16}/>Shipping</Btn><Btn to="Contact"><MessageCircle size={16}/>Contact</Btn></nav></div></>:page.startsWith('Order/')?<><h1 className="trackingTitle">Order tracking</h1>{orderView?order(orderView):ordersReady?<p>Order unavailable.</p>:loading}<Btn to="My orders" className="primary"/></>:['Contact','Returns','Shipping'].includes(page)?(page==='Returns'&&!ordersReady?loading:<Support key={page} page={page} orders={orders} me={me} fail={fail}/>):articles[page]?<Reading page={page}/>:<>
  {page==='Search'?<section className="teeSearch" role="search">
  <h1>Search tees</h1>
  <form onSubmit={e=>{e.preventDefault();e.currentTarget.querySelector('input').blur()}}>
@@ -1059,7 +1094,7 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  {query&&<button type="button" aria-label="Clear search" onClick={e=>{Q('');e.currentTarget.form.querySelector('input').focus()}}><X size={19}/></button>}
  </form></section>:<><div className="shopArt"><h1>{page==='Shop'?'All tees':page}</h1><span aria-hidden="true"/></div><nav className="collectionTabs" aria-label="T-shirt collections">{links}</nav></>}{page==='Shop'&&<Combo {...{live,cart,C,O,fail,rates}}/>}<div className="row tools"><span role="status">{list.length} {list.length===1?"tee":"tees"}</span><div className="desktop"><button onClick={()=>G(4)}>4 columns</button> / <button onClick={()=>G(6)}>6 columns</button></div><button className="filterOpen" onClick={()=>O('Filter & Sort')}><SlidersHorizontal size={18}/> Filter & Sort {!!chips.length&&<b>{chips.length}</b>}</button></div>
  {!!chips.length&&<div className="applied">{chips.map(([text,remove])=><button key={text} onClick={remove}>{text}<X size={14}/></button>)}<button className="under" onClick={clearFilters}>Clear all</button></div>}
- {page==='Search'&&!list.length?<div className="empty"><h3>No matching tees</h3><p>Try another colour, name or style.</p><button className="primary" onClick={()=>{clearFilters();Q('')}}>Show all tees</button></div>:!list.length&&chips.length?<div className="empty"><h3>No tees match these filters</h3><button className="primary" onClick={clearFilters}>Reset filters</button></div>:grid(list)}</>}
+ {page==='Wishlist'&&!me&&!list.length?loading:page==='Search'&&!list.length?<div className="empty"><h3>No matching tees</h3><p>Try another colour, name or style.</p><button className="primary" onClick={()=>{clearFilters();Q('')}}>Show all tees</button></div>:!list.length&&chips.length?<div className="empty"><h3>No tees match these filters</h3><button className="primary" onClick={clearFilters}>Reset filters</button></div>:grid(list)}</>}
  </main>}
  <footer className="edition"><div>{logo}<p>EXCLSV Clothing · Calicut (Kozhikode), Kerala</p><p>© 2026 EXCLSV</p></div><div><b>Shop</b><Btn to="Shop">All tees</Btn>{cats.map(c=><Btn key={c} to={c}/>)}</div><div><b>Help</b>{['Contact','Shipping','Returns','My orders'].map(x=><Btn key={x} to={x}/>)}</div><div><b>EXCLSV</b>{['Our story','Privacy','Terms','Account'].map(x=><Btn key={x} to={x}/>)}</div></footer>
  {overlay&&<div className="shade" onClick={()=>O('')}><aside className={overlay==='Filter & Sort'?'filters':''} onClick={e=>{e.stopPropagation();if(e.target.closest('button')&&['Menu','Shop'].includes(overlay))O('')}}><div className="row"><h2>{overlay}</h2><button aria-label="Close" onClick={()=>O('')}><X/></button></div>{overlay==='Bag'?<>{bag}{!!items.length&&<Btn className="primary full" to="Checkout" onClick={()=>{O('');go('Checkout')}}/>}</>:overlay==='Filter & Sort'?<>
