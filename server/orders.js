@@ -221,7 +221,8 @@ export async function handleOrders(req,db,user){
  const ref=String(b.ref||'').trim().toUpperCase()
  if(/^CLUB[A-F0-9]{12}$/.test(ref)&&await voucherFor(ref))await save('ref:'+uid,{code:ref}).run()
  const referral=await voucherFor((await read('ref:'+uid)).code||'')
- return send({guest,club,referral,layout,prefs,staff,invite,first:!(await purchases()).length,watch:await read('watch:'+uid),points:balance(await purchases())+await credit(),profile:JSON.parse((await get('profile:'+uid))?.data||'{}'),admin,products,name:user.displayName,email:user.email,cart:prev.cart||[],saved:JSON.parse((await get('saved:'+uid))?.data||'[]')})
+ const history=await purchases()
+ return send({guest,club,referral,layout,prefs,staff,invite,first:!history.length,watch:await read('watch:'+uid),points:balance(history)+await credit(),profile:JSON.parse((await get('profile:'+uid))?.data||'{}'),admin,products,name:user.displayName,email:user.email,cart:prev.cart||[],saved:JSON.parse((await get('saved:'+uid))?.data||'[]')})
  }
  if(action==='save'){await save('saved:'+uid,b.ids.filter(x=>Number.isInteger(x)).slice(0,500)).run();return send({ok:true})}
  if(action==='visit'||action==='buy'){

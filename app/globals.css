@@ -1038,12 +1038,12 @@ section.wrap:has(> .heading){min-block-size:0}
 
 /* Portrait campaign crop. Keep the header and crown extension aligned with the image. */
 @media (width <= 43.75em) and (orientation:portrait){
- .campaignHeader .sky,.campaignHeader+.hero{background-size:240.05% 100%;background-position:85% top}
- .campaignHeader+.hero:is(.slide0,.slide1,.slide2)>img{height:100vw;object-position:85% top}
- .campaignHeader+.hero.slide1:not(.customBanner)>img{object-position:92% top}
- .campaignHeader .sky1,.campaignHeader+.hero.slide1{background-position:92% top}
+ .campaignHeader .sky,.campaignHeader+.hero{background-size:273.66% 100%;background-position:82% top}
+ .campaignHeader+.hero:is(.slide0,.slide1,.slide2)>img{height:114vw;object-position:82% top}
+ .campaignHeader+.hero.slide1:not(.customBanner)>img{object-position:88% top}
+ .campaignHeader .sky1,.campaignHeader+.hero.slide1{background-position:88% top}
  .campaignHeader+.hero:is(.slide1,.slide2):not(.customBanner)>img{mask-image:linear-gradient(transparent,#000 .12rem);-webkit-mask-image:linear-gradient(transparent,#000 .12rem)}
- .campaignHeader+.hero.slide2:not(.customBanner)::before{width:240.05vw;right:-21.01vw}
+ .campaignHeader+.hero.slide2:not(.customBanner)::before{width:273.66vw;right:-31.26vw}
  .campaignHeader+.hero .copy{padding:21vw 5vw 7vw}
  .campaignHeader+.hero .copy h1,.campaignHeader+.hero.slide1 .copy h1{font-size:clamp(1.4rem,9.4cqi,3.8rem)}
  .campaignHeader+.hero .copy .primary{font-size:clamp(.82rem,3.9cqi,1.15rem)}
@@ -1168,3 +1168,12 @@ main.admin.wrap{--red:#cb1030;--line:#f3dce0;background:#fff7f7;color:#522330;bo
 @media print{.admin .deskLayout{display:block}.admin .deskLayout .adminLinks{display:none}.admin .pulseBoard{break-inside:avoid;print-color-adjust:exact}}
 @media(min-width:48rem){.admin .pulseCards:has(button:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pic>a:first-child{display:block;width:100%}
+
+.admin .ownerBar{display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;margin-block-end:1rem;font-size:.9rem}
+.ownerBar>.logo{margin-inline-end:auto}
+.ownerBar form{margin:0}
+.ownerBar>a,.ownerBar .under{display:inline-flex;align-items:center;min-height:2.75rem}
+
+.bagLoading{display:grid;gap:1rem;padding:2rem 0}
+.bagLoading progress{width:100%;accent-color:#bc1125}
+.buyTee[aria-busy=true]:disabled{text-decoration:none;opacity:.8}
