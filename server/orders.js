@@ -10,7 +10,9 @@ export async function handleOrders(req,db,user){
  if(!b||typeof b.action!=='string'||typeof b.session!=='string')return fail('Invalid request')
  const now=Date.now()
  const sql=(q,...args)=>db.prepare(q).bind(...args)
- const get=key=>sql('SELECT * FROM records WHERE id=?',key).first()
+ // Fetch the shared settings and session in one round trip per request.
+ const snapshot=new Map()
+ const get=key=>snapshot.has(key)?snapshot.get(key):sql('SELECT * FROM records WHERE id=?',key).first()
  const save=(id,data,owner=uid)=>sql('INSERT INTO records VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,ts=excluded.ts,owner=excluded.owner',id,owner,JSON.stringify(data),now)
  const guest=!user?.userId
  if(guest){
@@ -20,8 +22,20 @@ export async function handleOrders(req,db,user){
  }
  const uid=user.userId
  const admin=!guest&&user.isOwner===true
- await sql("INSERT INTO records VALUES('catalog',?,?,?) ON CONFLICT DO NOTHING",uid,JSON.stringify(initial),now).run()
- let raw=await get('catalog')
+ const {action,session}=b
+ if(!/^[a-f0-9-]{36}$/.test(session))return fail('Refresh the page')
+ const keys=['catalog','visit:'+session,'clubRules','team','shopPrefs','homeLayout']
+ if(action==='load')keys.push('profile:'+uid,'saved:'+uid,'watch:'+uid,'ref:'+uid)
+ if(['detail','discover'].includes(action))keys.push('recent:'+uid)
+ const rows=await sql('SELECT * FROM records WHERE id IN ('+keys.map(()=>'?').join(',')+')',...keys).all()
+ for(const k of keys)snapshot.set(k,null)
+ for(const row of rows.results)snapshot.set(row.id,row)
+ let raw=snapshot.get('catalog')
+ snapshot.delete('catalog') // Migration writes below must read the new version.
+ if(!raw){
+  await sql("INSERT INTO records VALUES('catalog',?,?,?) ON CONFLICT DO NOTHING",uid,JSON.stringify(initial),now).run()
+  raw=await get('catalog')
+ }
  const oldNames=['Ivory Crochet Camp Shirt','Sky Stripe Oxford Shirt','Scarlet Resort Shirt','Black Boxy Shirt','Sage Linen Shirt','Classic White Poplin','Mocha Check Shirt','Midnight Navy Shirt','Sand Linen Shirt']
  if(raw.data.includes('Shirt')){
   const updated=JSON.parse(raw.data).map(p=>{
@@ -65,8 +79,6 @@ export async function handleOrders(req,db,user){
  const freeId=`NOT EXISTS(SELECT 1 FROM records AS p WHERE p.id LIKE 'purchase:%'
  AND (upper((p.data::jsonb->>'id'))=? OR EXISTS(
  SELECT 1 FROM jsonb_array_elements_text(p.data::jsonb->'previousIds') AS a(value) WHERE upper(a.value)=?)))`
- const {action,session}=b
- if(!/^[a-f0-9-]{36}$/.test(session))return fail('Refresh the page')
  const key='visit:'+session,old=await get(key)
  if(old&&old.owner!==uid)return send({error:'Account changed'},409)
  const prev=old?JSON.parse(old.data):{},abandoned=old&&prev.items?.length&&now-old.ts>=1800000
@@ -130,7 +142,7 @@ export async function handleOrders(req,db,user){
  }
 
  const balance=os=>os.reduce((n,o)=>n+(o.status==='Delivered'?settlement(o).earned:0)+settlement(o).restore-(o.points||0),0)
- const views=await read('recent:'+uid,[])
+ const views=['detail','discover'].includes(action)?await read('recent:'+uid,[]):[]
  const layout=await read('homeLayout',{rows:homeRows,rates:defaultRates})
  // Keep saved ordering and titles while retiring old sections.
  layout.rows=layout.rows.filter(row=>homeRows.some(r=>r.key===row.key))
@@ -220,6 +232,7 @@ export async function handleOrders(req,db,user){
  if(action==='load'){
  const ref=String(b.ref||'').trim().toUpperCase()
  if(/^CLUB[A-F0-9]{12}$/.test(ref)&&await voucherFor(ref))await save('ref:'+uid,{code:ref}).run()
+ if(ref)snapshot.delete('ref:'+uid)
  const referral=await voucherFor((await read('ref:'+uid)).code||'')
  const history=await purchases()
  return send({guest,club,referral,layout,prefs,staff,invite,first:!history.length,watch:await read('watch:'+uid),points:balance(history)+await credit(),profile:JSON.parse((await get('profile:'+uid))?.data||'{}'),admin,products,name:user.displayName,email:user.email,cart:prev.cart||[],saved:JSON.parse((await get('saved:'+uid))?.data||'[]')})
