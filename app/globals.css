@@ -1038,16 +1038,36 @@ section.wrap:has(> .heading){min-block-size:0}
 
 /* Portrait campaign crop. Keep the header and crown extension aligned with the image. */
 @media (width <= 43.75em) and (orientation:portrait){
- .campaignHeader .sky,.campaignHeader+.hero{background-size:273.66% 100%;background-position:82% top}
- .campaignHeader+.hero:is(.slide0,.slide1,.slide2)>img{height:114vw;object-position:82% top}
- .campaignHeader+.hero.slide1:not(.customBanner)>img{object-position:88% top}
- .campaignHeader .sky1,.campaignHeader+.hero.slide1{background-position:88% top}
+ .campaignHeader .sky,.campaignHeader+.hero{background-size:316.87% 100%;background-position:82% top}
+ .campaignHeader+.hero:is(.slide0,.slide1,.slide2)>img{height:132vw;object-position:82% top}
+ .campaignHeader+.hero.slide1:not(.customBanner)>img{object-position:85.5% top}
+ .campaignHeader .sky1,.campaignHeader+.hero.slide1{background-position:85.5% top}
  .campaignHeader+.hero:is(.slide1,.slide2):not(.customBanner)>img{mask-image:linear-gradient(transparent,#000 .12rem);-webkit-mask-image:linear-gradient(transparent,#000 .12rem)}
- .campaignHeader+.hero.slide2:not(.customBanner)::before{width:273.66vw;right:-31.26vw}
- .campaignHeader+.hero .copy{padding:21vw 5vw 7vw}
- .campaignHeader+.hero .copy h1,.campaignHeader+.hero.slide1 .copy h1{font-size:clamp(1.4rem,9.4cqi,3.8rem)}
- .campaignHeader+.hero .copy .primary{font-size:clamp(.82rem,3.9cqi,1.15rem)}
- .campaignHeader+.hero .dots,.campaignHeader+.hero:is(.slide1,.slide2) .dots{bottom:29vw}
+ .campaignHeader+.hero.slide2:not(.customBanner)::before{width:316.87vw;right:-39.04vw}
+ .campaignHeader+.hero .copy{
+  grid-template-columns:1fr;gap:4vw;padding:24vw 5vw 6vw;
+  background:linear-gradient(transparent,rgba(14,5,9,.32) 44%,rgba(14,5,9,.78))
+ }
+ .campaignHeader+.hero .copy h1,.campaignHeader+.hero.slide1 .copy h1{
+  font-size:clamp(2rem,13.4vw,5rem);line-height:.9;letter-spacing:-.07em
+ }
+ .campaignHeader+.hero .copy .primary{
+  display:inline-flex;justify-self:start;align-items:center;justify-content:space-between;
+  gap:1rem;min-width:46vw;min-height:3.25rem;padding:.45rem .55rem .45rem 1.15rem;
+  border-radius:.65rem;background:#fff;color:#191818;font-size:clamp(1rem,4.3vw,1.25rem);
+  font-weight:800;letter-spacing:-.035em;box-shadow:0 4px 16px #0002
+ }
+ .campaignHeader+.hero .copy .primary::after{
+  content:"";width:2.3rem;height:2.3rem;border-radius:.42rem;
+  background:#c81026 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.3'%3E%3Cpath d='M5 19 19 5M5 5h14v14'/%3E%3C/svg%3E") center/1.3rem no-repeat
+ }
+ .campaignHeader+.hero .copy .primary:active{background:#ffe5e9}
+ .campaignHeader+.hero .dots,.campaignHeader+.hero:is(.slide1,.slide2) .dots{
+  inset:auto 5vw calc(6vw + .25rem) auto;background:transparent;padding:0;gap:.25rem
+ }
+ .campaignHeader+.hero .dots button:not(.play){width:clamp(1.5rem,8vw,2.75rem);height:2.75rem}
+ .campaignHeader+.hero .dots button:not(.play)::before{background:#ffffff75}
+ .campaignHeader+.hero .dots button.on::before{background:white}
 }
 .pinNotice{display:grid;place-items:center;height:100%;padding:1rem;text-align:center;background:#fff5f3}
 .courierMap .tripTag{max-width:7rem;overflow:hidden;text-overflow:ellipsis}
