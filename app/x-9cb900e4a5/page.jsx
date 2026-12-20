@@ -4,7 +4,7 @@ import Store from '../Storefront'
 export const dynamic='force-dynamic'
 export default async function Admin({searchParams}){
  const user=await owner()
- if(user)return <><form action="/owner-session" method="post" className="wrap"><button className="under" name="logout">Sign out</button></form><Store startAdmin/></>
+ if(user)return <Store startAdmin/>
  return <main className="wrap admin"><section className="box extras" style={{maxWidth:'26rem',margin:'10vh auto'}}>
  <strong>EXCLSV</strong><h1>Store owner</h1>
  {ready?<form method="post" action="/owner-session">
