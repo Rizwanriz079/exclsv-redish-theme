@@ -4,7 +4,7 @@ import {orderPDF} from './document'
 import {accepts,zone} from './coverage'
 import celebration from './celebrate'
 import {Children,useRef,useState as state,useEffect as effect} from 'react'
-import {FileText,Pencil,RotateCcw,MessageCircle,ChevronRight,Search,UserRound,Heart,ShoppingBag,MapPin,Truck,Clock,Menu,X,SlidersHorizontal,Plus,Minus,Check,Trash2,Pause,Play} from 'lucide-react'
+import {LocateFixed,FileText,Pencil,RotateCcw,MessageCircle,ChevronRight,Search,UserRound,Heart,ShoppingBag,MapPin,Truck,Clock,Menu,X,SlidersHorizontal,Plus,Minus,Check,Trash2,Pause,Play} from 'lucide-react'
 import {net,kept,closed,requests,settlement,report,periods,amount,delivered} from './sales'
 import {budgets,matches} from './filters'
 import {homeRows,defaultRates,offerTotal,cats,sizes,regions,initial,bill,statuses} from './store'
@@ -65,16 +65,64 @@ function Approved(){
  return <div role="status" className="approved"><div aria-hidden="true" className="celebration"><Check/><div ref={host}/></div><h2>Order confirmed!</h2><p>We’re getting your tees ready.</p></div>
 }
 function DeliveryPin(){
- const [value,set]=state(''),[note,msg]=state('')
- return <div><label>Delivery coordinates (optional)<input name="coordinates" placeholder="Latitude, longitude" value={value} onChange={e=>set(e.target.value)}/></label>
- <button type="button" className="under" onClick={()=>{
- const error=()=>msg('Location unavailable. Paste coordinates from Maps or leave blank.')
- if(!navigator.geolocation)return error()
- msg('Locating…')
- navigator.geolocation.getCurrentPosition(({coords:c})=>{set(c.latitude.toFixed(6)+','+c.longitude.toFixed(6));msg('Check the pin before ordering.')},error,{enableHighAccuracy:true,timeout:10000})
- }}>Use my current location</button>
- {value&&<a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(value)}> Check pin ↗</a>}
- <small role="status">{note||'Only use your location at the delivery address. Otherwise we show the postal area.'}</small></div>
+ const [value,set]=state(''),[note,msg]=state(''),[finding,locating]=state(false)
+ const request=useRef(0)
+ function change(pin){
+  request.current++
+  locating(false)
+  set(pin)
+  msg('')
+ }
+ function locate(){
+  const id=++request.current
+  function error(e){
+   if(id!==request.current)return
+   locating(false)
+   msg(e?.code===1?'Location access is off. Enter your address below or allow location in browser settings.':'Couldn’t locate you. Try again or enter your address below.')
+  }
+  if(!navigator.geolocation)return error()
+  locating(true)
+  msg('')
+  try{
+   navigator.geolocation.getCurrentPosition(({coords:c})=>{
+    if(id!==request.current)return
+    change(c.latitude.toFixed(6)+','+c.longitude.toFixed(6))
+    msg('Pin added. Check the map and complete the address below.')
+   },error,{enableHighAccuracy:true,timeout:10000,maximumAge:0})
+  }catch{error()}
+ }
+ return <div className="gpsPanel">
+  <button type="button" className="locateDelivery" disabled={finding} onClick={locate}>
+   <span><LocateFixed size={21}/></span>
+   <strong>{finding?'Finding your location…':value?'Update my location':'Use my current location'}</strong>
+   <ChevronRight size={19}/>
+  </button>
+  <div className="gpsHint" role="status">{finding?'Waiting for your device…':note||'Optional · Add a GPS pin if you’re at the delivery address.'}</div>
+  {value&&<div className="gpsTools"><a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(value)}><MapPin size={16}/>Check on Maps ↗</a><button type="button" onClick={()=>change('')}>Remove pin</button></div>}
+  <details><summary>{value?'Edit coordinates':'Enter coordinates manually'}</summary>
+   <label>Latitude, longitude<input name="coordinates" placeholder="Latitude, longitude" value={value} onChange={e=>change(e.target.value)} autoComplete="off"/></label>
+  </details>
+ </div>
+}
+function DeliveryAddress({me}){
+ const profile=me.profile||{}
+ return <div className="deliveryCard">
+  <h2>Delivery address</h2>
+  <input type="hidden" name="country" value="India"/>
+  <DeliveryPin/>
+  <h3><UserRound size={17}/>Contact details</h3>
+  <div className="recipientFields">
+   <label>Full name<input required name="name" autoComplete="name" placeholder="First and last name" maxLength={200} defaultValue={profile.name||''}/></label>
+   <label>Mobile number<input required name="phone" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="10-digit mobile number" maxLength={10} pattern="[0-9]{10}" defaultValue={profile.phone||''}/></label>
+  </div>
+  <h3><MapPin size={17}/>Shipping details</h3>
+  <label>House, street and locality<input required name="street" autoComplete="street-address" placeholder="House or flat no., street, area" maxLength={200} defaultValue={profile.street||''}/></label>
+  <label>Nearby landmark <small>(optional)</small><input name="landmark" maxLength={150} placeholder="Opposite the post office"/></label>
+  <div className="postalFields">
+   <label>City<input required name="city" autoComplete="address-level2" placeholder="City or town" maxLength={200} defaultValue={profile.city||''}/></label>
+   <DeliveryFields key={zone(me.prefs)} me={me}/>
+  </div>
+ </div>
 }
 function Journey({order:o,origin}){
  const stage=statuses.indexOf(o.status)
@@ -250,8 +298,8 @@ function DeliveryFields({me}){
  const prefs=me?.prefs||{},local=zone(prefs)==='kerala'
  const [edited,markEdited]=state(false)
  const [region,setRegion]=state(local?'Kerala':me?.profile?.state||''),[pin,setPin]=state(me?.profile?.pin||'')
- return <><label>State or union territory<select name="state" value={region} onChange={e=>setRegion(e.target.value)} required>{!local&&<option value="">Select state or union territory</option>}{(local?['Kerala']:regions).map(r=><option key={r}>{r}</option>)}</select></label>
- <label>PIN code<input required name="pin" inputMode="numeric" autoComplete="postal-code" value={pin} onChange={e=>{markEdited(true);setPin(e.target.value.replace(/\D/g,'').slice(0,6))}} pattern="[1-9][0-9]{5}"/></label>
+ return <><label>PIN code<input required name="pin" placeholder="6 digits" inputMode="numeric" autoComplete="postal-code" value={pin} onChange={e=>{markEdited(true);setPin(e.target.value.replace(/\D/g,'').slice(0,6))}} pattern="[1-9][0-9]{5}"/></label>
+ <label className="regionField">State or union territory<select name="state" autoComplete="address-level1" value={region} onChange={e=>setRegion(e.target.value)} required>{!local&&<option value="">Select state or union territory</option>}{(local?['Kerala']:regions).map(r=><option key={r}>{r}</option>)}</select></label>
  <DeliveryStatus pin={pin} edited={edited} region={region} prefs={prefs}/></>
 }
 function TeePanel({p,me,fail,size,Z,qty,N,E,step,heart,saved,add,rates,cart}){
@@ -1082,7 +1130,7 @@ export default function Store({startAdmin=false,startPage='Home'}={}){
  {slides.map((s,i)=><button key={i} aria-label={s[0]+" "+s[1]} aria-pressed={i===shown} onClick={()=>chooseSlide(i)} className={i===shown?'on':''}/>)}</div></section>
  <Offers rates={rates}/><Campaign prefs={me?.prefs}/>
  <HomeFeed {...{me,live,grid,cart,C,O,fail,rates}}/></>:<main key={page} className="wrap pageEnter">
- {product?<><div className="crumb"><Btn to="Shop">All tees</Btn><ChevronRight size={14}/><Btn to={product.cat}>{product.cat}</Btn></div><div className="split productGrid"><Gallery key={product.id} p={product}/><TeePanel key={'details'+product.id} p={product} {...{me,fail,size,Z,qty,N,E,step,heart,saved,add,rates,cart}}/></div><h2>Complete the look</h2>{grid(live.filter(p=>p.id!==product.id).sort((a,b)=>Number(b.cat===product.cat)-Number(a.cat===product.cat)).slice(0,4))}<Feedback key={product.id} p={product} {...{live,grid,fail}}/></>:page==='Checkout'?<><h1>Checkout</h1><div className="split checkoutGrid"><section><h2>Order summary</h2>{bag}</section>{me?.preview&&<section className="box"><h2>Checkout is paused</h2><p>Your bag is saved in this browser. Ordering will open when the store is ready.</p><Btn to="Shop">Continue shopping</Btn></section>}{!!items.length&&me&&!me.preview&&<form key={me?.email} onSubmit={checkout}><h2>Delivery address</h2><input type="hidden" name="country" value="India"/>{['name','phone','street','city'].map((k,i)=><label key={k}>{['Full name','Mobile number','House, street and locality','City'][i]}<input required name={k} defaultValue={me?.profile?.[k]||""} maxLength={200} pattern={i===1?'[0-9]{10}':undefined}/></label>)}<label>Nearby landmark (optional)<input name="landmark" maxLength={150} placeholder="e.g. opposite the post office"/></label><DeliveryPin/><DeliveryFields key={zone(me?.prefs)} me={me}/><label>Gift wrap · optional<input name="gift" maxLength={180} placeholder="Add a note to request gift wrapping"/></label><fieldset className="paymentChoices"><legend>Payment method</legend>
+ {product?<><div className="crumb"><Btn to="Shop">All tees</Btn><ChevronRight size={14}/><Btn to={product.cat}>{product.cat}</Btn></div><div className="split productGrid"><Gallery key={product.id} p={product}/><TeePanel key={'details'+product.id} p={product} {...{me,fail,size,Z,qty,N,E,step,heart,saved,add,rates,cart}}/></div><h2>Complete the look</h2>{grid(live.filter(p=>p.id!==product.id).sort((a,b)=>Number(b.cat===product.cat)-Number(a.cat===product.cat)).slice(0,4))}<Feedback key={product.id} p={product} {...{live,grid,fail}}/></>:page==='Checkout'?<><h1>Checkout</h1><div className="split checkoutGrid"><section><h2>Order summary</h2>{bag}</section>{me?.preview&&<section className="box"><h2>Checkout is paused</h2><p>Your bag is saved in this browser. Ordering will open when the store is ready.</p><Btn to="Shop">Continue shopping</Btn></section>}{!!items.length&&me&&!me.preview&&<form key={me?.email} onSubmit={checkout}><DeliveryAddress me={me}/><label>Gift wrap · optional<input name="gift" maxLength={180} placeholder="Add a note to request gift wrapping"/></label><fieldset className="paymentChoices"><legend>Payment method</legend>
 <label><input type="radio" name="paymentMethod" value="cash" defaultChecked required/><span><b>Cash on delivery</b><small>Pay in cash when your order arrives.</small></span></label>
 <label><input type="radio" name="paymentMethod" value="upi" required/><span><b>UPI on delivery</b><small>Pay with your UPI app at delivery.</small></span></label>
 </fieldset><p className="paymentNote">Test checkout only. No payments are collected.</p><button disabled={busy||me?.preview} className="primary full">{busy?'Saving…':'Place order · '+money(total.total)}</button></form>}</div></>:page==='Account'?<><Account {...{me,Me,orders,ordersReady,saved,fail}}/>{me&&<ClubAccount me={me}/>}{live.flatMap(p=>sizes.map((size,i)=>me?.watch?.[p.id+'-'+size]&&p.stock[i]>0?<Btn className="under" key={p.id+size} to={'shirt/'+p.id}>Back in stock · {p.name} · {size}</Btn>:null))}</>:page==='My orders'?<><div className="orderBook"><h1>My orders</h1><div className="orderFilters" role="group" aria-label="Filter orders">{['All','In progress','Delivered','Returns'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>Filter(f)}>{f}</button>)}</div>
