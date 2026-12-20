@@ -1196,3 +1196,33 @@ main.admin.wrap{--red:#cb1030;--line:#f3dce0;background:#fff7f7;color:#522330;bo
 
 .bagLoading{display:grid;gap:1rem;padding:2rem 0}
 .bagLoading progress{width:100%;accent-color:#bc1125}
+
+/* Checkout address and optional delivery pin */
+.checkoutGrid .deliveryCard{min-width:0;container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:10px}
+.deliveryCard h2{margin:0;letter-spacing:-.055em}
+.deliveryCard h3{display:flex;align-items:center;gap:8px;margin:8px 0 0;font-size:17px;letter-spacing:-.035em}
+.deliveryCard h3 svg{color:#c01027}
+.deliveryCard label{display:block;margin:0;min-width:0;font-size:14px;font-weight:600;line-height:1.4}
+.deliveryCard small{font-size:13px;font-weight:400;color:#716769}
+.deliveryCard :is(input:not([type=hidden]),select){display:block;width:100%;min-width:0;margin:6px 0 0;min-height:48px;font-size:16px;font-weight:400;border:1px solid #dedadb;border-radius:11px;padding:11px 12px;background-color:#fcfbfb}
+.deliveryCard select{padding-right:32px}
+.deliveryCard :is(input,select):focus{outline:2px solid #bd1026;outline-offset:1px;background-color:white}
+.deliveryCard :is(.postalFields,.recipientFields){display:grid;gap:14px 12px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.deliveryCard .recipientFields{grid-template-columns:minmax(0,1fr)}
+.deliveryCard .postalFields :is(.regionField,.pinResult){grid-column:1/-1;margin:0}
+@container (min-width:29rem){.deliveryCard .recipientFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:16rem){.deliveryCard .postalFields{grid-template-columns:minmax(0,1fr)}}
+.deliveryCard .gpsPanel{padding:10px 10px 0;border:1px solid #f3d7db;background:#fff6f6;border-radius:17px}
+.gpsPanel .locateDelivery{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:10px;margin:0;background:linear-gradient(110deg,#ac071c,#da122c);color:white;border-radius:11px;text-align:left;font-size:clamp(14px,5cqi,17px);letter-spacing:-.025em}
+.locateDelivery span{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:50%;background:#fff2}
+.locateDelivery strong{flex:1}
+.locateDelivery:active{filter:brightness(.9)}
+.gpsPanel .gpsHint{font-size:13px;line-height:1.4;margin:10px 4px 0;color:#5d4145}
+.gpsPanel summary,.gpsTools>*{color:#a60c21;font-size:13px;font-weight:600;cursor:pointer;padding:12px 4px}
+.gpsPanel details[open]{padding-bottom:12px}
+.gpsTools,.gpsTools a{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.gpsTools{border-bottom:1px solid #edd9db}
+.gpsTools button{margin:0}
+.gpsPanel .locateDelivery strong{color:inherit;font:inherit;font-weight:700}
+.gpsPanel details{padding:0;border:0;margin:0}
+.checkoutGrid>form>.deliveryCard+label{grid-column:1/-1}
